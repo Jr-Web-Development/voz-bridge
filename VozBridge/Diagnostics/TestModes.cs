@@ -224,6 +224,7 @@ public static class TestModes
             }
 
             await provider.StopAsync(CancellationToken.None);
+            VoskModelCache.Unload();
             Line(lines, "PASS: modelo carregado e áudio de teste processado");
             return Pass;
         }, lines);

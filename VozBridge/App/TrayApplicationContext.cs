@@ -373,6 +373,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             Diagnostics.Log.Error("Falha ao descartar o controlador", ex);
         }
 
+        VozBridge.Stt.VoskModelCache.Unload();
         _dispatcher.Dispose();
         _tray.Dispose();
         _menu.Dispose();

@@ -75,12 +75,12 @@ public sealed class VoskLocalProvider : ISttProvider
 
         try
         {
-            _model = new Model(path);
+            // Modelo vem do cache: carregar 1,6 GB a cada F9 custaria segundos por ditado.
+            _model = VoskModelCache.Get(path);
             _recognizer = new VoskRecognizer(_model, Audio.MicrophoneCapture.SampleRate);
         }
         catch (Exception ex)
         {
-            _model?.Dispose();
             _model = null;
             throw new SttConnectionException($"Falha ao carregar o modelo Vosk: {ex.Message}", inner: ex);
         }
@@ -201,7 +201,7 @@ public sealed class VoskLocalProvider : ISttProvider
             _recognizer = null;
         }
 
-        _model?.Dispose();
+        // O Model é compartilhado pelo cache: não descartar aqui (só no encerramento).
         _model = null;
         _worker = null;
 

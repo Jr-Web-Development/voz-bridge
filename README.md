@@ -228,11 +228,27 @@ Limitações conhecidas:
   | `google/chirp-3` | Google: Chirp 3 |
 
   Atenção: `GET /api/v1/models` (432+ modelos) **não** lista esses modelos de transcrição — o
-  botão `Listar…` avisa isso e nunca sobrescreve o modelo já configurado.
+  botão `Listar…` avisa isso e nunca sobrescreve o modelo já configurado. Os 52 modelos com
+  modalidade `audio` nesse catálogo são LLMs multimodais de chat, **não** servem para esta rota
+  (verificado: `openai/gpt-audio` é recusado pela rota de transcrição como “model does not
+  exist”). Validação usada: `POST /api/v1/audio/transcriptions` responde 400 “does not exist”
+  para id inválido e 403 de limite de crédito para id válido — o OpenRouter valida o modelo
+  antes de cobrar.
 - **NVIDIA NIM**: ASR hospedado por host de função NVCF, 25 idiomas europeus; o preset usa
   `language=pt-PT`.
 - **Vosk**: 100% offline. O modelo não é baixado automaticamente fora da aba Provedor
   (`Baixar modelo Vosk pt-BR (32 MB)` → `%LOCALAPPDATA%\VozBridge\models\vosk-model-small-pt-0.3`).
+  Precisão oficial do catálogo (WER, menor é melhor):
+
+  | Modelo | Tamanho | WER coraa dev | WER cv test | Licença |
+  |---|---|---|---|---|
+  | `vosk-model-small-pt-0.3` (padrão) | 31 MB | 68,92 | 32,60 | Apache 2.0 |
+  | `vosk-model-pt-fb-v0.1.1-20220516_2113` | 1,6 GB | 54,34 | 27,70 | GPLv3 (FalaBrazil) |
+
+  Não existe modelo de pontuação/recasepunc para português no ecossistema Vosk (só en/ru/de):
+  o texto sai **sem pontuação e sem maiúsculas** — isso não é defeito do app, é limite do modelo.
+  O `Model` é mantido em cache por caminho (carregado no primeiro F9 e liberado ao sair); sem
+  esse cache, o modelo grande custaria segundos de recarga a cada ditado.
 - **Batch em geral**: a transcrição chega ~1–3 s após a pausa (segmentação por RMS + silêncio);
   o estado continua `Ditado ativo` e o texto é inserido quando chega. Utterances maiores que 60 s
   são cortadas em um envio.
