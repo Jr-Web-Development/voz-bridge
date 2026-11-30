@@ -212,7 +212,23 @@ Limitações conhecidas:
   foi confirmado com credencial. Preset **experimental** — se responder 404/400, use `openrouter`
   ou `xai`. Cobrança por minuto quando aplicável.
 - **OpenRouter**: `POST /api/v1/audio/transcriptions` com multipart (`file`, `model`, `language`,
-  `prompt`); emite prompt com o vocabulário.
+  `prompt`); emite prompt com o vocabulário. Modelos de transcrição confirmados na API
+  (`/api/v1/models/{id}/endpoints`, `modality = audio->transcription`):
+
+  | Modelo | Nome |
+  |---|---|
+  | `x-ai/grok-stt-2.0` | SpaceXSI: Grok STT 2.0 (padrão do preset) |
+  | `x-ai/grok-stt-1.0` | SpaceXSI: Grok STT 1.0 |
+  | `openai/gpt-transcribe` | OpenAI: GPT Transcribe |
+  | `openai/gpt-4o-transcribe` | OpenAI: GPT-4o Transcribe |
+  | `openai/gpt-4o-mini-transcribe` | OpenAI: GPT-4o Mini Transcribe |
+  | `openai/whisper-1` / `openai/whisper-large-v3` | OpenAI Whisper |
+  | `nvidia/nemotron-3.5-transcribe` | NVIDIA: Nemotron 3.5 Transcribe |
+  | `deepgram/nova-3` | Deepgram: Nova-3 |
+  | `google/chirp-3` | Google: Chirp 3 |
+
+  Atenção: `GET /api/v1/models` (432+ modelos) **não** lista esses modelos de transcrição — o
+  botão `Listar…` avisa isso e nunca sobrescreve o modelo já configurado.
 - **NVIDIA NIM**: ASR hospedado por host de função NVCF, 25 idiomas europeus; o preset usa
   `language=pt-PT`.
 - **Vosk**: 100% offline. O modelo não é baixado automaticamente fora da aba Provedor

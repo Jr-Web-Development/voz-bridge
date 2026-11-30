@@ -361,6 +361,9 @@ public sealed class DictationController : IAsyncDisposable
         {
             _lastHwnd = target.Value.Hwnd;
             _lastInserted = text;
+            // Sem conteúdo (privacidade): só tamanho e janela, para distinguir "entrou" de "fila".
+            Diagnostics.Log.Info(
+                $"Texto inserido ({text.Length} caracteres) em '{target.Value.Title}'.");
             return;
         }
 
