@@ -316,19 +316,23 @@ Limitações conhecidas:
 
 ### Modelos alternativos offline (medidos)
 
-- **NVIDIA Parakeet TDT 0.6B v3** (`nvidia/parakeet-tdt-0.6b-v3`): CC-BY-4.0, 25 idiomas **incluindo
-  pt**, com **pontuação e maiúsculas** automáticas; existe conversão ONNX int8 de ~640 MB para
-  sherpa-onnx (sem Python). **Porém, medido nesta máquina (Windows build 26300):** o
-  `sherpa-onnx 2.0.3` para win-x64 foi compilado contra ONNX Runtime 1.28 (API 28), enquanto o
-  `C:\Windows\System32\onnxruntime.dll` desta build é **1.17.1** (componente do Windows ML) e é
-  carregado mesmo com a cópia local do app ao lado do executável — resultado:
-  `The requested API version [28] is not available, only API versions [1, 17]`. Ou seja: essa
-  integração exige uma build do sherpa-onnx compatível com ORT 1.17 (mais antiga) ou uma máquina
-  sem esse componente — não é plug-and-play aqui.
-- **whisper.cpp**: não usa ONNX Runtime (sem esse conflito), mas neste i7-8565U o modelo `small`
-  fica na ordem de 1–2× o tempo real e `medium`/`large` são inviáveis; a MX110 (2 GB, 256 CUDA
-  cores) não muda isso o suficiente. A via CLI exige WAV em disco, o que conflita com o requisito
-  de não gravar áudio — a integração teria de ser por P/Invoke com PCM em memória.
+- **NVIDIA Parakeet TDT 0.6B v3** (`nvidia/parakeet-tdt-0.6b-v3`, CC-BY-4.0): 25 idiomas
+  **incluindo pt**, com **pontuação e maiúsculas** automáticas. Conversão ONNX int8 (~640 MB:
+  encoder 622 MB + decoder 11 MB + joiner 6 MB + tokens) roda em CPU via **sherpa-onnx**, sem
+  Python — é o preset `parakeet` do app (`transport = SherpaLocal`).
+  Medido nesta máquina (i7-8565U, 4 threads, WAV pt-BR de 17 s gerado por TTS):
+  **carga 7,8 s · decode 2,9 s · RTF 0,17** (≈6× mais rápido que o tempo real) e texto com
+  pontuação/maiúsculas. Amostra (referência → saída): `"Teste do Voz Bride, reconhecimento de fala
+  em português do Brasil. 2 frase com números 23, 47. Nomes técnicos: Herd, Yazibudit, Vebup,
+  Camit."` — nomes próprios erram (o Parakeet não aceita vocabulário), pontuação e números vêm
+  certos.
+  **Requisito crítico:** o processo precisa carregar `onnxruntime.dll` **do próprio app** antes de
+  criar o recognizer (`SherpaLocalProvider.PreloadOnnxRuntime`). Sem isso o Windows carrega a ORT
+  1.17.1 do `System32` (componente do Windows ML) e o sherpa 2.0.3 (API 28) mata o processo com
+  `0xC0000005` — foi o que acontecia com o CLI oficial. Por isso a publicação em **arquivo único
+  mantém `onnxruntime.dll` e `sherpa-onnx-c-api.dll` ao lado do exe**.
+- **whisper.cpp**: não usa ONNX Runtime, mas neste CPU fica na ordem de 1–2× o tempo real e a via
+  CLI exige WAV em disco; com o Parakeet medido a RTF 0,17 ele deixou de ser necessário.
 
 ### O app aprende o meu jeito de falar?
 
