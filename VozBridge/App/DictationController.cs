@@ -89,7 +89,10 @@ public sealed class DictationController : IAsyncDisposable
             if (string.IsNullOrEmpty(key))
             {
                 SetState(DictationState.ConnectionError);
-                Notify?.Invoke($"Variável de ambiente {config.KeyEnv} não definida.");
+                Notify?.Invoke(KeyEnvRules.IsValidName(config.KeyEnv)
+                    ? $"Variável de ambiente {config.KeyEnv} não definida."
+                    : "A busca da chave está configurada com um valor, não com o nome da "
+                      + "variável. Use o nome (ex.: OPENCODE_API_KEY) e defina a chave com setx.");
                 return;
             }
         }

@@ -123,6 +123,21 @@ public sealed class AppSettings
     }
 }
 
+/// <summary>Regras de nome de variável de ambiente usada para a chave (nunca o valor).</summary>
+public static class KeyEnvRules
+{
+    private static readonly System.Text.RegularExpressions.Regex NamePattern = new(
+        "^[A-Z][A-Z0-9_]{2,63}$",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// Aceita apenas NOME de variável (UPPER_SNAKE). Valores de chave costumam ser minúsculos,
+    /// longos e com prefixos como "sk_"/"oc_" — são recusados para não gravar segredo em disco.
+    /// </summary>
+    public static bool IsValidName(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && NamePattern.IsMatch(value.Trim());
+}
+
 public sealed class SettingsJson
 {
     public static readonly JsonSerializerOptions Options = new()

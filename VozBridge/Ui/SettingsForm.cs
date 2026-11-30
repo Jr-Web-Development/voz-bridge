@@ -537,26 +537,31 @@ public sealed class SettingsForm : Form
 
             // Modelos de fala primeiro: catálogos como o do OpenRouter NÃO listam os modelos de
             // transcrição, então o nome do preset continua sendo o caminho normal.
+            // Só modelos de fala entram na lista: um id de chat aqui quebraria a rota
+            // /audio/transcriptions (400 "does not exist").
             var speech = ids.Where(IsSpeechModel).ToList();
-            var ordered = speech.Concat(ids.Where(i => !IsSpeechModel(i))).ToList();
-
             _model.Items.Clear();
-            foreach (var id in ordered)
+
+            if (speech.Count == 0)
+            {
+                _modelStatus.Text = $"{ids.Count} modelo(s) no catálogo, nenhum de transcrição — "
+                    + "mantenha o modelo do preset (ex.: x-ai/grok-stt-2.0).";
+                return;
+            }
+
+            foreach (var id in speech)
             {
                 _model.Items.Add(id);
             }
 
-            // Nunca sobrescrever um modelo já configurado: catálogos (ex.: OpenRouter) não listam
-            // os modelos de transcrição, e trocar pelo primeiro id quebraria o F9. Só preenche
-            // quando o campo está vazio.
+            // Nunca sobrescrever um modelo já configurado; só preenche quando o campo está vazio.
             if (string.IsNullOrWhiteSpace(_model.Text))
             {
-                _model.Text = ordered[0];
+                _model.Text = speech[0];
             }
 
-            _modelStatus.Text = speech.Count > 0
-                ? $"{ids.Count} modelo(s), {speech.Count} de fala (no topo da lista)."
-                : $"{ids.Count} modelo(s), nenhum de transcrição listado — mantenha o modelo do preset.";
+            _modelStatus.Text = $"{speech.Count} modelo(s) de transcrição (entre {ids.Count} do "
+                + "catálogo). Escolha na lista ou digite outro nome.";
         }
         catch (Exception ex)
         {
@@ -623,6 +628,15 @@ public sealed class SettingsForm : Form
             }
 
             config.ModelPath = modelPath;
+        }
+
+        if (ProviderPresets.RequiresKey(providerId) && !string.IsNullOrWhiteSpace(config.KeyEnv)
+            && !KeyEnvRules.IsValidName(config.KeyEnv))
+        {
+            Warn("No campo \"Variável da chave\" vai o NOME da variável de ambiente "
+                + "(ex.: OPENCODE_API_KEY), nunca a chave. A chave em si se define com "
+                + "setx OPENCODE_API_KEY \"...\" e não deve ser colada na tela.");
+            return;
         }
 
         var hotkeyCheck = _testHotkey(spec.Text);
