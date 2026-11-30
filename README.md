@@ -277,6 +277,10 @@ Limitações conhecidas:
   entitlement NVCF; sem isso, use os modelos NVIDIA **via OpenRouter**
   (`nvidia/nemotron-3.5-transcribe`, com diarização, ou `nvidia/parakeet-tdt-0.6b-v3`). NIM
   auto-hospedado exigiria GPU com ~8–16 GB de VRAM (esta máquina tem MX110 2 GB).
+  Sondagem registrada (WAV de 1 s, modelos `nvidia/parakeet-tdt-0.6b-v3` e `nvidia/canary-1b`):
+  `integrate.api.nvidia.com/v1/audio/transcriptions` → 404; `ai.api.nvidia.com/v1/audio/transcriptions`
+  → 404; host NVCF do preset, com e sem `/v1` → **403 “Authorization failed”** (a falha é de
+  entitlement da função, antes do roteamento, então não há como distinguir modelo/rota ali).
 - **Vosk**: 100% offline. O modelo não é baixado automaticamente fora da aba Provedor
   (`Baixar modelo Vosk pt-BR (32 MB)` → `%LOCALAPPDATA%\VozBridge\models\vosk-model-small-pt-0.3`).
   Precisão oficial do catálogo (WER, menor é melhor):
