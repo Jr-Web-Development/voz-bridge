@@ -90,6 +90,51 @@ powershell.exe -NoProfile -Command '$env:OPENROUTER_API_KEY.Length'
 A variável ausente não impede o app de iniciar: o erro aparece no primeiro `F9`, com o nome da
 variável no balão. Vosk local não usa chave.
 
+## Assinatura de código e instalação
+
+O executável é publicado **sem assinatura**. Em Windows com Smart App Control ativo isso basta
+para o binário ser bloqueado (`0x800711C7`), como registrado em “Limitações de verificação”.
+
+Tentativa medida com certificado **autoassinado**: `Set-AuthenticodeSignature` aplica a assinatura,
+mas `Get-AuthenticodeSignature` devolve `UnknownError` (cadeia termina em raiz não confiável) e
+confiar essa raiz no repositório do usuário dispara o “Aviso de Segurança” do Windows — e mesmo
+assim o Smart App Control exige publisher com reputação. **Autoassinado não resolve.**
+
+Caminho recomendado (assinatura real):
+
+1. Certificado de assinatura de código de uma CA (OV; EV é o que o SAC aceita de imediato).
+2. Assinar os binários publicados a partir do WSL:
+
+   ```bash
+   sudo apt install osslsigncode
+   SIGN_PFX=/caminho/vozbridge.pfx SIGN_PFX_PASSWORD='senha' bash scripts/sign.sh
+   ```
+
+   O script assina `dist/VozBridge.exe`, `dist/VozBridge.dll` e `dist-single/VozBridge.exe` com
+   SHA-256 e timestamp RFC3161.
+3. Conferir no Windows:
+
+   ```powershell
+   Get-AuthenticodeSignature 'C:\caminho\VozBridge.exe' | Format-List Status,SignerCertificate
+   # Status esperado: Valid
+   ```
+
+4. Nativas de terceiros (`libvosk.dll` e o runtime .NET) continuam sem assinatura nossa — se o
+   Vosk precisar rodar sob SAC, isso é um limite do pacote de terceiros, não do VozBridge.
+
+Instalador (Inno Setup 6+, opcional):
+
+```powershell
+iscc installer\VozBridge.iss    # usa dist\ como payload e gera installer\Output\VozBridge-Setup-1.0.0.exe
+```
+
+Cria atalhos no menu Iniciar/área de trabalho, opção de iniciar com o Windows e desinstalador;
+configuração (`%APPDATA%`) e logs (`%LOCALAPPDATA%`) não são apagados na desinstalação.
+O instalador também precisa de assinatura para passar no SAC.
+
+Alternativa sem comprar certificado: publicar na **Microsoft Store** (conta individual gratuita),
+que reassina o pacote com certificado Microsoft — exige empacotamento MSIX e a conta do usuário.
+
 ## Uso
 
 1. Foque a janela de destino (ex.: terminal do Herdr).
@@ -259,6 +304,7 @@ certificado de assinatura de código com reputação reconhecida (o SAC não ace
 
 ```
 VozBridge/
+  Assets/VozBridge.ico        ícone do executável (16–256 px, gerado a partir do logo)
   Program.cs                  entrada: modos de teste, mutex, Application.Run
   App/                        estado do ditado, alvo, fila, bandeja, dispatcher de UI
   Audio/MicrophoneCapture.cs  NAudio WaveInEvent 16 kHz/16-bit/mono
@@ -268,4 +314,6 @@ VozBridge/
   Stt/                        xAI streaming, batch OpenAI-compatível, Vosk local, WAV em memória
   Ui/                         ícone de status, formulário de configurações
 scripts/build.sh              publica dist/ (pasta) e dist-single/ (arquivo único)
+scripts/sign.sh               assina os binários (osslsigncode + .pfx de CA, RFC3161)
+installer/VozBridge.iss       instalador Inno Setup 6 (atalhos, autostart, desinstalador)
 ```
