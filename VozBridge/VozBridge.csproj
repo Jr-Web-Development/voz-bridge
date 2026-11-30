@@ -31,6 +31,8 @@
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Vosk" Version="0.3.38" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
+    <PackageReference Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.3" />
   </ItemGroup>
 
   <!-- O Vosk.targets escolhe as nativas pelo OS do build; ao compilar no Linux para win-x64,
@@ -40,6 +42,26 @@
       <_VoskWin Include="$(NuGetPackageRoot)vosk/0.3.38/build/lib/win-x64/*.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(_VoskWin)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- sherpa-onnx/ONNX Runtime: no publish single-file as nativas ficam no bundle e a ORT do
+       System32 (1.17) venceria o preload; publicar as DLLs ao lado do exe resolve. -->
+  <Target Name="CopySherpaNativesBuild" AfterTargets="Build"
+          Condition="'$(OS)' != 'Windows_NT' and '$(_SherpaRuntimeCopied)' != 'true'">
+    <ItemGroup>
+      <_SherpaNat Include="$(NuGetPackageRoot)org.k2fsa.sherpa.onnx.runtime.win-x64/2.0.3/runtimes/win-x64/native/*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SherpaNat)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <PropertyGroup>
+      <_SherpaRuntimeCopied>true</_SherpaRuntimeCopied>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="CopySherpaNativesPublish" AfterTargets="Publish" Condition="'$(OS)' != 'Windows_NT'">
+    <ItemGroup>
+      <_SherpaNatP Include="$(NuGetPackageRoot)org.k2fsa.sherpa.onnx.runtime.win-x64/2.0.3/runtimes/win-x64/native/*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_SherpaNatP)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
 
   <Target Name="CopyVoskWinNativePublish" AfterTargets="Publish" Condition="'$(OS)' != 'Windows_NT'">

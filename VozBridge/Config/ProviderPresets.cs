@@ -7,6 +7,7 @@ public enum SttTransport
     XaiStreaming,
     OpenAiBatch,
     VoskLocal,
+    SherpaLocal,
 }
 
 public sealed record ProviderPreset(
@@ -85,6 +86,19 @@ public static class ProviderPresets
                 ModelPath = "",
             }),
         new(
+            "parakeet",
+            "Parakeet local (NVIDIA, com pontuação)",
+            SttTransport.SherpaLocal,
+            new ProviderConfig
+            {
+                BaseUrl = "",
+                Model = "",
+                KeyEnv = "",
+                Language = "pt",
+                SendPrompt = false,
+                ModelPath = "",
+            }),
+        new(
             "custom",
             "Personalizado (OpenAI-compatível)",
             SttTransport.OpenAiBatch,
@@ -105,10 +119,14 @@ public static class ProviderPresets
 
     public static SttTransport TransportOf(string id) => Get(id)?.Transport ?? SttTransport.XaiStreaming;
 
-    public static bool RequiresKey(string id) => TransportOf(id) != SttTransport.VoskLocal;
+    public static bool RequiresKey(string id) =>
+        TransportOf(id) is not (SttTransport.VoskLocal or SttTransport.SherpaLocal);
 
     public static string DefaultVoskModelPath() =>
         Path.Combine(AppPaths.ModelsDir, VoskModelName);
+
+    public static string DefaultParakeetModelPath() =>
+        Path.Combine(AppPaths.ModelsDir, "parakeet-tdt-0.6b-v3");
 }
 
 /// <summary>Normalização conservadora do texto final e do vocabulário.</summary>

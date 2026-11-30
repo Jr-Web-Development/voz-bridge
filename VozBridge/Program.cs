@@ -10,6 +10,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Antes de qualquer uso do sherpa-onnx: sem isso o Windows carrega a ORT 1.17 do System32.
+        Stt.SherpaLocalProvider.PreloadOnnxRuntime();
+
         if (TestModes.TryRun(args, out var exitCode))
         {
             return exitCode;

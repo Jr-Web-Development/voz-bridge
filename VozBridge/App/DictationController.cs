@@ -277,6 +277,10 @@ public sealed class DictationController : IAsyncDisposable
         return ProviderPresets.TransportOf(_settings.ProviderId) switch
         {
             SttTransport.VoskLocal => new VoskLocalProvider(config),
+            SttTransport.SherpaLocal => new SherpaLocalProvider(
+                config,
+                _settings.EndpointingMs,
+                _settings.SpeechThreshold),
             SttTransport.OpenAiBatch => new OpenAiBatchProvider(
                 _settings.ProviderId,
                 config,

@@ -104,6 +104,7 @@ public static class TestModes
         {
             SttTransport.XaiStreaming => TestXai(settings, config, keySet, lines),
             SttTransport.OpenAiBatch => TestBatch(config, keySet, lines),
+            SttTransport.SherpaLocal => TestParakeet(config, lines),
             _ => TestVosk(config, lines),
         };
     }
@@ -240,6 +241,44 @@ public static class TestModes
             await provider.StopAsync(CancellationToken.None);
             VoskModelCache.Unload();
             Line(lines, "PASS: modelo carregado e áudio de teste processado");
+            return Pass;
+        }, lines);
+    }
+
+    private static int TestParakeet(ProviderConfig config, List<string> lines)
+    {
+        return RunBlocking(async () =>
+        {
+            var path = SherpaLocalProvider.ResolvedModelPath(config);
+            Line(lines, $"modelPath: {path}");
+            if (!SherpaLocalProvider.ValidateModel(path, out var error))
+            {
+                Line(lines, $"SKIP: {error}");
+                return Skip;
+            }
+
+            await using var provider = new SherpaLocalProvider(config, 600, 350);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await provider.StartAsync(timeout.Token);
+            }
+            catch (Exception ex)
+            {
+                Line(lines, $"FAIL: {ex.Message}");
+                return Fail;
+            }
+
+            Line(lines, $"modelo carregado em {sw.Elapsed.TotalSeconds:0.0}s");
+            var frame = WavEncoder.Silence(500);
+            for (var i = 0; i < 5; i++)
+            {
+                await provider.PushAsync(frame, timeout.Token);
+            }
+
+            await provider.StopAsync(CancellationToken.None);
+            Line(lines, "PASS: Parakeet carregado e áudio de teste processado");
             return Pass;
         }, lines);
     }

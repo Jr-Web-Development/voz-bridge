@@ -366,6 +366,11 @@ public sealed class SettingsForm : Form
         }
 
         var config = _working.ProviderOrDefault(item.Preset.Id);
+        var transport = item.Preset.Transport;
+        var isVosk = transport == SttTransport.VoskLocal;
+        var isSherpa = transport == SttTransport.SherpaLocal;
+        var local = isVosk || isSherpa;
+
         _loadingProvider = true;
         _baseUrl.Text = config.BaseUrl;
         _model.Text = config.Model;
@@ -373,22 +378,24 @@ public sealed class SettingsForm : Form
         _language.Text = config.Language;
         _sendPrompt.Checked = config.SendPrompt;
         _voskPath.Text = string.IsNullOrWhiteSpace(config.ModelPath)
-            ? ProviderPresets.DefaultVoskModelPath()
+            ? (isSherpa ? ProviderPresets.DefaultParakeetModelPath() : ProviderPresets.DefaultVoskModelPath())
             : config.ModelPath;
-        _voskPath.Enabled = item.Preset.Transport == SttTransport.VoskLocal;
-        _voskDownload.Enabled = item.Preset.Transport == SttTransport.VoskLocal;
-        var transport = item.Preset.Transport;
-        var isVosk = transport == SttTransport.VoskLocal;
-        _voskStatus.Text = isVosk ? "O modelo é baixado uma vez e usado offline." : "";
-        _baseUrl.Enabled = !isVosk;
-        _model.Enabled = !isVosk;
-        _keyEnv.Enabled = !isVosk;
-        _language.Enabled = !isVosk;
-        _sendPrompt.Enabled = !isVosk;
+        _voskPath.Enabled = local;
+        _voskDownload.Enabled = isVosk;
+        _voskStatus.Text = isVosk
+            ? "O modelo é baixado uma vez e usado offline."
+            : isSherpa
+                ? "Parakeet local: pasta com encoder/decoder/joiner/tokens (640 MB, ONNX int8)."
+                : "";
+        _baseUrl.Enabled = !local;
+        _model.Enabled = !local;
+        _keyEnv.Enabled = !local;
+        _language.Enabled = !local;
+        _sendPrompt.Enabled = !local;
         _listModels.Enabled = transport == SttTransport.OpenAiBatch;
-        _termsHint.Text = isVosk
-            ? "Vosk local NÃO usa vocabulário (o modelo é estático e não aprende seu jeito de "
-              + "falar). Para corrigir erros recorrentes, use a aba Correções (De → Para)."
+        _termsHint.Text = local
+            ? "Modelo local NÃO usa vocabulário (não aprende seu jeito de falar). Para corrigir "
+              + "erros recorrentes, use a aba Correções (De → Para)."
             : "Neste provedor o vocabulário é enviado para enviesar o reconhecimento "
               + "(keyterm/prompt). Correções continuam valendo para todos os provedores.";
         _modelStatus.Text = isVosk
@@ -411,9 +418,9 @@ public sealed class SettingsForm : Form
         config.KeyEnv = _keyEnv.Text.Trim();
         config.Language = _language.Text.Trim();
         config.SendPrompt = _sendPrompt.Checked;
-        if (ProviderPresets.TransportOf(providerId) == SttTransport.VoskLocal)
+        if (ProviderPresets.TransportOf(providerId) is SttTransport.VoskLocal or SttTransport.SherpaLocal)
         {
-            // Caminho do modelo só existe para o Vosk; não contaminar os outros presets.
+            // Caminho do modelo só existe nos provedores locais; não contaminar os outros presets.
             config.ModelPath = _voskPath.Text.Trim();
         }
     }
@@ -665,7 +672,7 @@ public sealed class SettingsForm : Form
                 return;
             }
         }
-        else
+        else if (transport == SttTransport.VoskLocal)
         {
             var modelPath = string.IsNullOrWhiteSpace(config.ModelPath)
                 ? ProviderPresets.DefaultVoskModelPath()
@@ -673,6 +680,19 @@ public sealed class SettingsForm : Form
             if (!VoskLocalProvider.ValidateModel(modelPath, out var modelError))
             {
                 Warn(modelError ?? "Modelo Vosk inválido.");
+                return;
+            }
+
+            config.ModelPath = modelPath;
+        }
+        else if (transport == SttTransport.SherpaLocal)
+        {
+            var modelPath = string.IsNullOrWhiteSpace(config.ModelPath)
+                ? ProviderPresets.DefaultParakeetModelPath()
+                : config.ModelPath;
+            if (!SherpaLocalProvider.ValidateModel(modelPath, out var modelError))
+            {
+                Warn(modelError ?? "Modelo Parakeet inválido.");
                 return;
             }
 

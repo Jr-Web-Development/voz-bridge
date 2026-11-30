@@ -1,0 +1,351 @@
+using System.Runtime.InteropServices;
+using System.Threading.Channels;
+using SherpaOnnx;
+using VozBridge.Audio;
+using VozBridge.Config;
+
+namespace VozBridge.Stt;
+
+/// <summary>
+/// STT local com NVIDIA Parakeet TDT 0.6B v3 (ONNX int8 via sherpa-onnx): cobre português e já
+/// devolve texto com pontuação e maiúsculas. Áudio fica só em memória (float[] para o recognizer).
+/// </summary>
+public sealed class SherpaLocalProvider : ISttProvider
+{
+    private const string EncoderFile = "parakeet-enc.onnx";
+    private const string DecoderFile = "parakeet-dec.onnx";
+    private const string JoinerFile = "parakeet-join.onnx";
+    private const string TokensFile = "parakeet-tokens.txt";
+
+    private const int MaxUtteranceMs = 60_000;
+    private const int PrerollMs = 300;
+    private const int MinSpeechMs = 300;
+
+    private readonly ProviderConfig _config;
+    private readonly int _endpointingMs;
+    private readonly int _speechThreshold;
+
+    private readonly Channel<float[]> _utterances = Channel.CreateBounded<float[]>(
+        new BoundedChannelOptions(8)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
+    private readonly List<byte[]> _preroll = new();
+    private readonly List<byte> _utterance = new();
+    private int _prerollMs;
+    private int _speechMs;
+    private int _silenceMs;
+    private bool _inUtterance;
+
+    private OfflineRecognizer? _recognizer;
+    private Task? _worker;
+    private CancellationTokenSource? _cts;
+    private bool _nativeAbandoned;
+    private bool _disposed;
+
+    public SherpaLocalProvider(ProviderConfig config, int endpointingMs, int speechThreshold)
+    {
+        _config = config;
+        _endpointingMs = endpointingMs;
+        _speechThreshold = speechThreshold;
+    }
+
+    public string Id => "parakeet";
+
+    public event Action<string>? FinalText;
+
+    public event Action<SttError>? Error;
+
+    public static string ResolvedModelPath(ProviderConfig config) =>
+        string.IsNullOrWhiteSpace(config.ModelPath)
+            ? Path.Combine(AppPaths.ModelsDir, "parakeet-tdt-0.6b-v3")
+            : config.ModelPath.Trim();
+
+    public static bool ValidateModel(string path, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            error = $"Pasta do modelo Parakeet não encontrada: {path}";
+            return false;
+        }
+
+        foreach (var file in new[] { EncoderFile, DecoderFile, JoinerFile, TokensFile })
+        {
+            if (!File.Exists(Path.Combine(path, file)))
+            {
+                error = $"Modelo Parakeet incompleto: falta {file} em {path}";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Carrega a ONNX Runtime do próprio app. Sem isso o sherpa resolve `onnxruntime.dll` no
+    /// System32 (Windows ML, 1.17) e falha com "requested API version [28] is not available".
+    /// </summary>
+    public static void PreloadOnnxRuntime()
+    {
+        try
+        {
+            var local = Path.Combine(AppContext.BaseDirectory, "onnxruntime.dll");
+            if (!File.Exists(local))
+            {
+                return;
+            }
+
+            NativeLibrary.Load(local);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao pré-carregar onnxruntime.dll", ex);
+        }
+    }
+
+    public Task StartAsync(CancellationToken ct)
+    {
+        var path = ResolvedModelPath(_config);
+        if (!ValidateModel(path, out var error))
+        {
+            throw new SttConnectionException(error!);
+        }
+
+        PreloadOnnxRuntime();
+
+        try
+        {
+            var config = new OfflineRecognizerConfig();
+            config.FeatConfig.SampleRate = MicrophoneCapture.SampleRate;
+            config.FeatConfig.FeatureDim = 80;
+            config.ModelConfig.Transducer.Encoder = Path.Combine(path, EncoderFile);
+            config.ModelConfig.Transducer.Decoder = Path.Combine(path, DecoderFile);
+            config.ModelConfig.Transducer.Joiner = Path.Combine(path, JoinerFile);
+            config.ModelConfig.Tokens = Path.Combine(path, TokensFile);
+            config.ModelConfig.NumThreads = Math.Max(2, Environment.ProcessorCount - 1);
+            config.ModelConfig.Provider = "cpu";
+            config.DecodingMethod = "greedy_search";
+            _recognizer = new OfflineRecognizer(config);
+        }
+        catch (Exception ex)
+        {
+            _recognizer?.Dispose();
+            _recognizer = null;
+            throw new SttConnectionException($"Falha ao carregar o Parakeet: {ex.Message}", inner: ex);
+        }
+
+        _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _worker = Task.Run(() => WorkerLoopAsync(_recognizer, _cts.Token), CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public ValueTask PushAsync(ReadOnlyMemory<byte> pcm16, CancellationToken ct)
+    {
+        if (pcm16.IsEmpty)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var samples = MemoryMarshal.Cast<byte, short>(pcm16.Span);
+        if (samples.IsEmpty)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        long sum = 0;
+        foreach (var sample in samples)
+        {
+            sum += (long)sample * sample;
+        }
+
+        var rms = (int)Math.Sqrt(sum / (double)samples.Length);
+        var durationMs = samples.Length * 1000 / MicrophoneCapture.SampleRate;
+        var voiced = rms >= _speechThreshold;
+        var frameBytes = pcm16.ToArray();
+
+        if (!_inUtterance)
+        {
+            if (!voiced)
+            {
+                AddPreroll(frameBytes, durationMs);
+                return ValueTask.CompletedTask;
+            }
+
+            foreach (var prerollFrame in _preroll)
+            {
+                _utterance.AddRange(prerollFrame);
+            }
+
+            _preroll.Clear();
+            _prerollMs = 0;
+            _inUtterance = true;
+            _speechMs = 0;
+            _silenceMs = 0;
+        }
+
+        _utterance.AddRange(frameBytes);
+
+        if (voiced)
+        {
+            _speechMs += durationMs;
+            _silenceMs = 0;
+        }
+        else
+        {
+            _silenceMs += durationMs;
+        }
+
+        var totalMs = _utterance.Count / 2 * 1000 / MicrophoneCapture.SampleRate;
+        if (totalMs >= MaxUtteranceMs || (_silenceMs >= _endpointingMs && _speechMs >= MinSpeechMs))
+        {
+            FlushUtterance();
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private void AddPreroll(byte[] frame, int durationMs)
+    {
+        _preroll.Add(frame);
+        _prerollMs += durationMs;
+        while (_prerollMs > PrerollMs && _preroll.Count > 1)
+        {
+            var oldest = _preroll[0];
+            _preroll.RemoveAt(0);
+            _prerollMs -= oldest.Length / 2 * 1000 / MicrophoneCapture.SampleRate;
+        }
+    }
+
+    private void FlushUtterance()
+    {
+        if (_utterance.Count > 0 && _speechMs >= MinSpeechMs)
+        {
+            var pcm = _utterance.ToArray();
+            var samples = new float[pcm.Length / 2];
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8)) / 32768f;
+            }
+
+            if (!_utterances.Writer.TryWrite(samples))
+            {
+                Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
+            }
+        }
+
+        _utterance.Clear();
+        _speechMs = 0;
+        _silenceMs = 0;
+        _inUtterance = false;
+        _preroll.Clear();
+        _prerollMs = 0;
+    }
+
+    private async Task WorkerLoopAsync(OfflineRecognizer recognizer, CancellationToken ct)
+    {
+        try
+        {
+            while (await _utterances.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
+            {
+                while (_utterances.Reader.TryRead(out var samples))
+                {
+                    var text = await Task.Run(() => Decode(recognizer, samples), ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        FinalText?.Invoke(text);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // encerramento normal
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Worker do Parakeet falhou", ex);
+            Error?.Invoke(new SttError($"Falha no reconhecimento local: {ex.Message}", false));
+        }
+    }
+
+    private static string Decode(OfflineRecognizer recognizer, float[] samples)
+    {
+        using var stream = recognizer.CreateStream();
+        stream.AcceptWaveform(MicrophoneCapture.SampleRate, samples);
+        recognizer.Decode(stream);
+        return stream.Result.Text?.Trim() ?? "";
+    }
+
+    public async Task StopAsync(CancellationToken ct)
+    {
+        _utterances.Writer.TryComplete();
+
+        if (_nativeAbandoned)
+        {
+            return;
+        }
+
+        var worker = _worker;
+        if (worker is not null)
+        {
+            try
+            {
+                await worker.WaitAsync(TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                _nativeAbandoned = true;
+                _worker = null;
+                Diagnostics.Log.Error(
+                    "Worker do Parakeet não terminou; recognizer nativo mantido (sem dispose).");
+                try
+                {
+                    _cts?.Cancel();
+                }
+                catch
+                {
+                    // ignorado
+                }
+
+                return;
+            }
+        }
+
+        _recognizer?.Dispose();
+        _recognizer = null;
+        _worker = null;
+
+        try
+        {
+            _cts?.Cancel();
+        }
+        catch
+        {
+            // ignorado
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        try
+        {
+            await StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao descartar o Parakeet", ex);
+        }
+
+        _cts?.Dispose();
+    }
+}
