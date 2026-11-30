@@ -67,6 +67,17 @@ public sealed class VoskLocalProvider : ISttProvider
             return false;
         }
 
+        // Crash nativo (access violation) não é capturável: recusar ANTES de carregar.
+        var rescore = Path.Combine(path, "rescore");
+        if (Directory.Exists(rescore) &&
+            (File.Exists(Path.Combine(rescore, "G.carpa")) || File.Exists(Path.Combine(rescore, "G.fst"))))
+        {
+            error = $"O modelo '{Path.GetFileName(path)}' traz rescore CARPA (rescore/G.carpa), que "
+                + "derruba o nativo do Vosk no Windows (0xC0000005). Renomeie a pasta 'rescore' "
+                + "para 'rescore.disabled' dentro do modelo e tente de novo.";
+            return false;
+        }
+
         return true;
     }
 
