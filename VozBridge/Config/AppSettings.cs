@@ -1,0 +1,135 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace VozBridge.Config;
+
+/// <summary>Configuração de um provedor de transcrição.</summary>
+public sealed class ProviderConfig
+{
+    public string BaseUrl { get; set; } = "";
+    public string Model { get; set; } = "";
+    public string KeyEnv { get; set; } = "";
+    public string Language { get; set; } = "pt";
+    public bool SendPrompt { get; set; }
+    public string ModelPath { get; set; } = "";
+
+    public ProviderConfig Clone() => new()
+    {
+        BaseUrl = BaseUrl,
+        Model = Model,
+        KeyEnv = KeyEnv,
+        Language = Language,
+        SendPrompt = SendPrompt,
+        ModelPath = ModelPath,
+    };
+}
+
+public sealed class CorrectionRule
+{
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
+
+    public CorrectionRule Clone() => new() { From = From, To = To };
+}
+
+public sealed class AppSettings
+{
+    public const int MaxTerms = 100;
+    public const int MaxTermLength = 50;
+    public const int MinEndpointingMs = 300;
+    public const int MaxEndpointingMs = 1500;
+    public const int MinSpeechThreshold = 100;
+    public const int MaxSpeechThreshold = 2000;
+    public const string EmergencyHotkey = "Ctrl+Shift+F9";
+
+    public string ProviderId { get; set; } = "xai";
+    public string PrimaryHotkey { get; set; } = "F9";
+    public string PasteChord { get; set; } = "Ctrl+V";
+    public int EndpointingMs { get; set; } = 600;
+    public int SpeechThreshold { get; set; } = 350;
+    public List<string> Terms { get; set; } = new();
+    public List<CorrectionRule> Corrections { get; set; } = new();
+    public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
+
+    public ProviderConfig ProviderOrDefault(string id)
+    {
+        if (Providers.TryGetValue(id, out var cfg))
+        {
+            return cfg;
+        }
+
+        var preset = ProviderPresets.Get(id);
+        var created = preset?.Defaults.Clone() ?? ProviderPresets.Get("xai")!.Defaults.Clone();
+        Providers[id] = created;
+        return created;
+    }
+
+    public AppSettings Clone() => new()
+    {
+        ProviderId = ProviderId,
+        PrimaryHotkey = PrimaryHotkey,
+        PasteChord = PasteChord,
+        EndpointingMs = EndpointingMs,
+        SpeechThreshold = SpeechThreshold,
+        Terms = Terms.ToList(),
+        Corrections = Corrections.Select(c => c.Clone()).ToList(),
+        Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
+    };
+
+    /// <summary>Garante faixas válidas e presets ausentes, preservando o que o usuário já configurou.</summary>
+    public void Normalize()
+    {
+        PrimaryHotkey = string.IsNullOrWhiteSpace(PrimaryHotkey) ? "F9" : PrimaryHotkey.Trim();
+        PasteChord = PasteChord == "Ctrl+Shift+V" ? "Ctrl+Shift+V" : "Ctrl+V";
+        EndpointingMs = Math.Clamp(EndpointingMs, MinEndpointingMs, MaxEndpointingMs);
+        SpeechThreshold = Math.Clamp(SpeechThreshold, MinSpeechThreshold, MaxSpeechThreshold);
+        ProviderId = string.IsNullOrWhiteSpace(ProviderId) ? "xai" : ProviderId.Trim();
+
+        Terms = TextNormalizer.NormalizeTerms(Terms).Terms;
+
+        Corrections = Corrections
+            .Where(c => !string.IsNullOrWhiteSpace(c.From))
+            .Select(c => new CorrectionRule { From = c.From.Trim(), To = c.To?.Trim() ?? "" })
+            .ToList();
+
+        Providers ??= new Dictionary<string, ProviderConfig>();
+        foreach (var preset in ProviderPresets.All)
+        {
+            if (!Providers.ContainsKey(preset.Id))
+            {
+                Providers[preset.Id] = preset.Defaults.Clone();
+            }
+        }
+
+        foreach (var (id, cfg) in Providers.ToList())
+        {
+            if (cfg is null)
+            {
+                Providers[id] = ProviderPresets.Get(id)?.Defaults.Clone() ?? new ProviderConfig();
+                continue;
+            }
+
+            cfg.BaseUrl = cfg.BaseUrl?.Trim() ?? "";
+            cfg.Model = cfg.Model?.Trim() ?? "";
+            cfg.KeyEnv = cfg.KeyEnv?.Trim() ?? "";
+            cfg.Language = cfg.Language?.Trim() ?? "";
+            cfg.ModelPath = cfg.ModelPath?.Trim() ?? "";
+        }
+
+        if (!Providers.ContainsKey(ProviderId))
+        {
+            ProviderId = "xai";
+        }
+    }
+}
+
+public sealed class SettingsJson
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+    };
+}

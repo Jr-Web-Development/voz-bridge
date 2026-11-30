@@ -1,0 +1,154 @@
+using System.Runtime.InteropServices;
+using VozBridge.App;
+using VozBridge.Input;
+
+namespace VozBridge.Insertion;
+
+/// <summary>Insere texto via clipboard + Ctrl+V. Nunca envia Enter nem executa comandos.</summary>
+public sealed class TextInserter
+{
+    private const int ClipboardRetries = 5;
+    private const int ClipboardRetryDelayMs = 40;
+    private const int ClipboardRestoreDelayMs = 700;
+
+    private readonly UiDispatcher _dispatcher;
+
+    public TextInserter(UiDispatcher dispatcher) => _dispatcher = dispatcher;
+
+    public bool TryInsert(string text, IntPtr target, string pasteChord)
+    {
+        if (string.IsNullOrEmpty(text) || target == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (!NativeMethods.IsWindow(target))
+        {
+            return false;
+        }
+
+        if (NativeMethods.GetForegroundWindow() != target)
+        {
+            return false;
+        }
+
+        string? previous = null;
+        var hadPrevious = false;
+        try
+        {
+            if (Clipboard.ContainsText())
+            {
+                previous = Clipboard.GetText();
+                hadPrevious = true;
+            }
+        }
+        catch (Exception ex) when (ex is ExternalException or ThreadStateException)
+        {
+            Diagnostics.Log.Error("Falha ao ler clipboard anterior", ex);
+        }
+
+        if (!TrySetClipboard(text))
+        {
+            Diagnostics.Log.Error("Falha ao definir clipboard");
+            return false;
+        }
+
+        // Recheca o foco imediatamente antes de colar: se mudou, o texto fica no clipboard.
+        if (NativeMethods.GetForegroundWindow() != target)
+        {
+            return false;
+        }
+
+        if (!SendPasteChord(pasteChord))
+        {
+            Diagnostics.Log.Error("SendInput falhou ao enviar o atalho de colagem");
+            return false;
+        }
+
+        if (hadPrevious && previous is not null)
+        {
+            ScheduleClipboardRestore(previous, text);
+        }
+
+        return true;
+    }
+
+    public static bool TrySetClipboard(string text)
+    {
+        for (var attempt = 0; attempt < ClipboardRetries; attempt++)
+        {
+            try
+            {
+                Clipboard.SetText(text);
+                return true;
+            }
+            catch (Exception ex) when (ex is ExternalException or ThreadStateException)
+            {
+                if (attempt == ClipboardRetries - 1)
+                {
+                    return false;
+                }
+
+                Thread.Sleep(ClipboardRetryDelayMs);
+            }
+        }
+
+        return false;
+    }
+
+    public static bool SendPasteChord(string pasteChord)
+    {
+        var withShift = string.Equals(pasteChord, "Ctrl+Shift+V", StringComparison.OrdinalIgnoreCase);
+        var inputs = new List<NativeMethods.INPUT>(6)
+        {
+            NativeMethods.KeyDown(NativeMethods.VK_CONTROL),
+        };
+
+        if (withShift)
+        {
+            inputs.Add(NativeMethods.KeyDown(NativeMethods.VK_SHIFT));
+        }
+
+        inputs.Add(NativeMethods.KeyDown((ushort)'V'));
+        inputs.Add(NativeMethods.KeyUp((ushort)'V'));
+
+        if (withShift)
+        {
+            inputs.Add(NativeMethods.KeyUp(NativeMethods.VK_SHIFT));
+        }
+
+        inputs.Add(NativeMethods.KeyUp(NativeMethods.VK_CONTROL));
+
+        var array = inputs.ToArray();
+        var sent = NativeMethods.SendInput(
+            (uint)array.Length,
+            array,
+            Marshal.SizeOf<NativeMethods.INPUT>());
+        return sent == array.Length;
+    }
+
+    private void ScheduleClipboardRestore(string previousText, string insertedText)
+    {
+        _ = Task.Delay(ClipboardRestoreDelayMs).ContinueWith(
+            _ =>
+            {
+                void Restore()
+                {
+                    try
+                    {
+                        if (Clipboard.ContainsText() && Clipboard.GetText() == insertedText)
+                        {
+                            Clipboard.SetText(previousText);
+                        }
+                    }
+                    catch (Exception ex) when (ex is ExternalException or ThreadStateException)
+                    {
+                        Diagnostics.Log.Error("Falha ao restaurar clipboard", ex);
+                    }
+                }
+
+                _dispatcher.Post(Restore);
+            },
+            TaskScheduler.Default);
+    }
+}

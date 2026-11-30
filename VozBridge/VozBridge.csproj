@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>VozBridge</AssemblyName>
+    <RootNamespace>VozBridge</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <!-- DPI é declarado no app.manifest (PerMonitorV2) por exigência de projeto; a API
+         SetHighDpiMode também é chamada, então o aviso do WinForms analyzer é intencional. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+    <PackageReference Include="Vosk" Version="0.3.38" />
+  </ItemGroup>
+
+  <!-- O Vosk.targets escolhe as nativas pelo OS do build; ao compilar no Linux para win-x64,
+       copiar explicitamente as DLLs win-x64 do pacote. -->
+  <Target Name="CopyVoskWinNativeBuild" AfterTargets="Build" Condition="'$(OS)' != 'Windows_NT'">
+    <ItemGroup>
+      <_VoskWin Include="$(NuGetPackageRoot)vosk/0.3.38/build/lib/win-x64/*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_VoskWin)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyVoskWinNativePublish" AfterTargets="Publish" Condition="'$(OS)' != 'Windows_NT'">
+    <ItemGroup>
+      <_VoskWinP Include="$(NuGetPackageRoot)vosk/0.3.38/build/lib/win-x64/*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_VoskWinP)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

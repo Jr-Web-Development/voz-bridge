@@ -1,0 +1,406 @@
+using VozBridge.Audio;
+using VozBridge.Config;
+using VozBridge.Input;
+using VozBridge.Insertion;
+using VozBridge.Stt;
+
+namespace VozBridge.App;
+
+/// <summary>
+/// Máquina de estados do ditado: alvo capturado no início, áudio em memória,
+/// inserção por clipboard e fila quando o alvo não está em foco.
+/// </summary>
+public sealed class DictationController : IAsyncDisposable
+{
+    private readonly UiDispatcher _dispatcher;
+    private readonly MicrophoneCapture _mic;
+    private readonly TextInserter _inserter;
+    private readonly PendingQueue _queue;
+
+    private AppSettings _settings;
+    private ISttProvider? _provider;
+    private TargetWindow? _target;
+    private CancellationTokenSource? _sessionCts;
+    private DictationState _state = DictationState.Disabled;
+    private string _lastInserted = "";
+    private IntPtr _lastHwnd = IntPtr.Zero;
+    private bool _transitioning;
+
+    public DictationController(
+        UiDispatcher dispatcher,
+        AppSettings settings,
+        TextInserter inserter,
+        PendingQueue queue)
+    {
+        _dispatcher = dispatcher;
+        _settings = settings;
+        _inserter = inserter;
+        _queue = queue;
+        _mic = new MicrophoneCapture();
+        _mic.OnPcm16 += OnPcm16;
+        _queue.Changed += () => StateChanged?.Invoke();
+    }
+
+    public event Action? StateChanged;
+
+    public event Action<string>? Notify;
+
+    public DictationState State => _state;
+
+    public DictationState EffectiveState => StatusPresenter.Effective(_state, _queue.Count);
+
+    public PendingQueue Queue => _queue;
+
+    public MicrophoneCapture Microphone => _mic;
+
+    public AppSettings Settings => _settings;
+
+    public bool IsDictating => _state is DictationState.Active or DictationState.Connecting;
+
+    public void ApplySettings(AppSettings settings)
+    {
+        _settings = settings;
+        if (!IsDictating && _provider is not null)
+        {
+            _ = DisposeProviderAsync();
+        }
+    }
+
+    public Task ToggleAsync() => IsDictating ? StopAsync() : StartAsync();
+
+    public async Task StartAsync()
+    {
+        if (_transitioning || IsDictating)
+        {
+            return;
+        }
+
+        if (!TargetWindow.TryCapture(out var target, out var error))
+        {
+            Notify?.Invoke(error ?? "Janela de destino inválida.");
+            return;
+        }
+
+        var providerId = _settings.ProviderId;
+        var config = _settings.ProviderOrDefault(providerId);
+        if (ProviderPresets.RequiresKey(providerId) && !string.IsNullOrWhiteSpace(config.KeyEnv))
+        {
+            var key = Environment.GetEnvironmentVariable(config.KeyEnv)?.Trim();
+            if (string.IsNullOrEmpty(key))
+            {
+                SetState(DictationState.ConnectionError);
+                Notify?.Invoke($"Variável de ambiente {config.KeyEnv} não definida.");
+                return;
+            }
+        }
+
+        _transitioning = true;
+        _target = target;
+        _lastInserted = "";
+        _lastHwnd = IntPtr.Zero;
+        SetState(DictationState.Connecting);
+
+        _sessionCts?.Dispose();
+        _sessionCts = new CancellationTokenSource();
+        var ct = _sessionCts.Token;
+
+        var provider = CreateProvider();
+        _provider = provider;
+        provider.FinalText += OnFinalText;
+        provider.Error += OnProviderError;
+
+        try
+        {
+            await provider.StartAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            var message = ex is SttConnectionException sce
+                ? sce.Message
+                : $"Falha ao iniciar a transcrição: {ex.Message}";
+            Diagnostics.Log.Error("Início do provider falhou", ex);
+            await DisposeProviderAsync();
+            SetState(DictationState.ConnectionError);
+            Notify?.Invoke(message);
+            _transitioning = false;
+            return;
+        }
+
+        if (ct.IsCancellationRequested)
+        {
+            await DisposeProviderAsync();
+            SetState(DictationState.Disabled);
+            _transitioning = false;
+            return;
+        }
+
+        try
+        {
+            _mic.Start();
+        }
+        catch (MicrophoneUnavailableException ex)
+        {
+            await DisposeProviderAsync();
+            SetState(DictationState.Disabled);
+            Notify?.Invoke(ex.Message);
+            _transitioning = false;
+            return;
+        }
+
+        SetState(DictationState.Active);
+        _transitioning = false;
+    }
+
+    public async Task StopAsync()
+    {
+        if (_transitioning)
+        {
+            return;
+        }
+
+        _transitioning = true;
+        try
+        {
+            _mic.Stop();
+
+            // Encerramento normal: o flush depende do token da sessão ainda ativo.
+            // O cancelamento imediato é exclusivo da parada de emergência.
+            var provider = _provider;
+            if (provider is not null)
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    await provider.StopAsync(timeout.Token);
+                }
+                catch (Exception ex)
+                {
+                    Diagnostics.Log.Error("Falha ao encerrar provider", ex);
+                }
+            }
+
+            try
+            {
+                _sessionCts?.Cancel();
+            }
+            catch
+            {
+                // ignorado
+            }
+
+            await DisposeProviderAsync();
+            _target = null;
+            SetState(_queue.Count > 0 ? DictationState.AwaitingInsertion : DictationState.Disabled);
+        }
+        finally
+        {
+            _transitioning = false;
+        }
+    }
+
+    public async Task EmergencyStopAsync()
+    {
+        _transitioning = true;
+        try
+        {
+            try
+            {
+                _sessionCts?.Cancel();
+            }
+            catch
+            {
+                // ignorado
+            }
+
+            _mic.Stop();
+
+            var provider = _provider;
+            if (provider is not null)
+            {
+                try
+                {
+                    await provider.StopAsync(CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    Diagnostics.Log.Error("Falha no encerramento de emergência", ex);
+                }
+            }
+
+            await DisposeProviderAsync();
+            _target = null;
+            SetState(_queue.Count > 0 ? DictationState.AwaitingInsertion : DictationState.Disabled);
+            Notify?.Invoke("Ditado interrompido (emergência).");
+        }
+        finally
+        {
+            _transitioning = false;
+        }
+    }
+
+    /// <summary>Auto-colagem quando a janela com textos pendentes volta a ficar ativa.</summary>
+    public void HandleForegroundChanged(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || _queue.Count == 0)
+        {
+            return;
+        }
+
+        if (!_queue.Snapshot().Any(item => item.Hwnd == hwnd))
+        {
+            return;
+        }
+
+        _ = PastePendingAsync(hwnd);
+    }
+
+    public Task<int> PasteForActiveWindowAsync() =>
+        _queue.PasteForActiveWindowAsync(_settings.PasteChord);
+
+    private async Task PastePendingAsync(IntPtr hwnd)
+    {
+        var pasted = await _queue.PasteForForegroundAsync(hwnd, _settings.PasteChord);
+        if (pasted > 0)
+        {
+            Notify?.Invoke($"{pasted} texto(s) colado(s).");
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    private ISttProvider CreateProvider()
+    {
+        var config = _settings.ProviderOrDefault(_settings.ProviderId);
+        return ProviderPresets.TransportOf(_settings.ProviderId) switch
+        {
+            SttTransport.VoskLocal => new VoskLocalProvider(config),
+            SttTransport.OpenAiBatch => new OpenAiBatchProvider(
+                _settings.ProviderId,
+                config,
+                _settings.Terms,
+                _settings.EndpointingMs,
+                _settings.SpeechThreshold),
+            _ => new XaiStreamingProvider(config, _settings.Terms, _settings.EndpointingMs),
+        };
+    }
+
+    private void OnPcm16(byte[] frame)
+    {
+        var provider = _provider;
+        if (provider is null)
+        {
+            return;
+        }
+
+        _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
+    }
+
+    private void OnFinalText(string text) => _dispatcher.Post(() => HandleFinalText(text));
+
+    private void OnProviderError(SttError error)
+    {
+        void Handle()
+        {
+            Diagnostics.Log.Info($"Erro do provider: {error.Message} (fatal={error.Fatal})");
+            if (error.Fatal)
+            {
+                SetState(DictationState.ConnectionError);
+                Notify?.Invoke(error.Message);
+                _ = StopAfterFatalAsync();
+                return;
+            }
+
+            if (_state is DictationState.Active or DictationState.Connecting)
+            {
+                SetState(DictationState.ConnectionError);
+            }
+
+            Notify?.Invoke(error.Message);
+        }
+
+        _dispatcher.Post(Handle);
+    }
+
+    private async Task StopAfterFatalAsync()
+    {
+        if (_transitioning)
+        {
+            return;
+        }
+
+        await StopAsync();
+        if (_state == DictationState.Disabled)
+        {
+            SetState(DictationState.ConnectionError);
+        }
+    }
+
+    private void HandleFinalText(string raw)
+    {
+        var normalized = TextNormalizer.Apply(raw, _settings.Corrections).Trim();
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        if (_state == DictationState.ConnectionError && IsDictating)
+        {
+            SetState(DictationState.Active);
+        }
+
+        var target = _target;
+        if (target is null)
+        {
+            return;
+        }
+
+        var previous = _lastHwnd == target.Value.Hwnd ? _lastInserted : null;
+        var text = TextNormalizer.WithSeparation(normalized, previous);
+
+        if (target.Value.IsForeground() && _inserter.TryInsert(text, target.Value.Hwnd, _settings.PasteChord))
+        {
+            _lastHwnd = target.Value.Hwnd;
+            _lastInserted = text;
+            return;
+        }
+
+        _queue.Enqueue(text, target.Value);
+        SetState(_state);
+    }
+
+    private async Task DisposeProviderAsync()
+    {
+        var provider = _provider;
+        _provider = null;
+        if (provider is null)
+        {
+            return;
+        }
+
+        provider.FinalText -= OnFinalText;
+        provider.Error -= OnProviderError;
+        try
+        {
+            await provider.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao descartar provider", ex);
+        }
+    }
+
+    private void SetState(DictationState state)
+    {
+        _state = state;
+        StateChanged?.Invoke();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _mic.OnPcm16 -= OnPcm16;
+        _mic.Dispose();
+        await DisposeProviderAsync();
+        _sessionCts?.Dispose();
+        _sessionCts = null;
+    }
+}

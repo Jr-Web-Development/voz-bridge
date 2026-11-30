@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+dist-single/
+*.user
+.vs/
+TestResults/
+*.log
+settings.json
+models/

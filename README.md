@@ -1,0 +1,270 @@
+# VozBridge — ditado por voz nativo para Windows
+
+Aplicativo de bandeja (WinForms, .NET 10, `win-x64`) que captura o microfone, transcreve em
+português brasileiro e insere o texto no campo que estava focado quando o ditado começou.
+A inserção é feita com clipboard + `Ctrl+V` (ou `Ctrl+Shift+V`), **nunca** com Enter, e o app
+**não executa comandos**.
+
+Alvo principal: o terminal integrado do Herdr, mas qualquer campo que aceite colagem funciona.
+
+- Áudio apenas em memória: nada de `.wav`/`.pcm` em disco.
+- Texto final vai para o clipboard e é colado na janela-alvo; se a janela não estiver em foco,
+  o texto fica em uma fila em memória e é colado automaticamente quando ela voltar.
+- Um único alvo por ditado: `GetForegroundWindow()` no instante em que o ditado liga.
+
+## Requisitos
+
+- Windows 10/11 x64.
+- Microfone padrão do sistema (Configurações → Privacidade → Microfone → permitir apps da área
+  de trabalho).
+- **Nada** de Python, PyTorch, WSL em runtime, Whisper.cpp ou serviços Microsoft.
+- Para compilar: SDK .NET 10 no WSL (o build gera o executável Windows; o Windows não precisa de
+  runtime porque a publicação é self-contained).
+
+## Compilar (no WSL)
+
+Não existe SDK .NET no Windows nem no WSL por padrão, e sem ele não há compilação. A instalação
+é feita sem `sudo` em `~/.dotnet` (~240 MB):
+
+```bash
+curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+bash /tmp/dotnet-install.sh --channel 10.0 --install-dir "$HOME/.dotnet"
+export DOTNET_ROOT="$HOME/.dotnet"; export PATH="$DOTNET_ROOT:$PATH"
+dotnet --version   # 10.0.404 (ou 10.0.4xx)
+```
+
+Publicar as duas formas:
+
+```bash
+bash scripts/build.sh
+```
+
+O script gera:
+
+| Saída | Forma | Quando usar |
+|---|---|---|
+| `dist/` | self-contained **em pasta** (`VozBridge.exe` + DLLs, `libvosk.dll` incluída) | forma principal |
+| `dist-single/` | self-contained **arquivo único** (`VozBridge.exe` ~104 MB) | distribuição em um só arquivo; **não** contorna Smart App Control (ver limitações de verificação) |
+
+Cross-build: o projeto usa `net10.0-windows` + `EnableWindowsTargeting` e um target MSBuild copia
+as nativas `win-x64` do Vosk quando o build roda no Linux; `scripts/build.sh` remove as nativas
+Linux (`*.so`) do resultado.
+
+## Executar no Windows
+
+Copie a pasta (`dist/` ou `dist-single/`) para um caminho local, por exemplo
+`C:\Users\<voce>\VozBridge`, e execute `VozBridge.exe` (duplo clique ou pelo menu Iniciar).
+
+Pelo PowerShell, a partir do WSL:
+
+```powershell
+# atenção: troque Ubuntu-24.04 pelo nome da sua distro (wsl -l -q)
+$exe = '\\wsl.localhost\Ubuntu-24.04\home\junio\projetos\voz-bridge\dist-single\VozBridge.exe'
+
+# PowerShell NÃO espera apps de subsistema GUI com "&"; use Start-Process
+Start-Process -FilePath $exe -Wait -PassThru | Select-Object ExitCode
+```
+
+Ao iniciar, o app fica na bandeja com ícone **cinza** e tooltip `VozBridge — Ditado desativado`.
+Segunda instância encerra silenciosamente (mutex `VozBridge.SingleInstance`).
+
+## Chaves de API
+
+As chaves nunca são gravadas: o app lê a variável de ambiente configurada em cada preset
+(`XAI_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, `LOCAL_STT_API_KEY`).
+
+No Windows (permanente para o usuário atual):
+
+```powershell
+setx XAI_API_KEY "sua-chave"
+# feche e reabra o terminal/bandeja para herdar a variável
+```
+
+Do WSL para um processo Windows, use `WSLENV` (sem `setx`):
+
+```bash
+export WSLENV="OPENROUTER_API_KEY"
+powershell.exe -NoProfile -Command '$env:OPENROUTER_API_KEY.Length'
+```
+
+A variável ausente não impede o app de iniciar: o erro aparece no primeiro `F9`, com o nome da
+variável no balão. Vosk local não usa chave.
+
+## Uso
+
+1. Foque a janela de destino (ex.: terminal do Herdr).
+2. `F9` liga o ditado — ícone verde, `Ditado ativo`. O áudio começa a ir para o provedor.
+3. Fale. Cada pausa de `endpointingMs` (padrão 600 ms) encerra uma frase e o texto é inserido.
+4. `F9` desliga (faz flush do que falta e encerra a sessão).
+5. `Ctrl+Shift+F9` (fixo) interrompe imediatamente e mantém a fila: `Ditado interrompido (emergência).`
+
+Menu da bandeja:
+
+- status atual (item desabilitado);
+- `Ativar/Desativar ditado (F9)`;
+- `Colar pendente na janela ativa (N)`;
+- `Limpar fila (N)`;
+- `Configurações…` (abas Geral, Provedor, Vocabulário, Correções);
+- `Testar microfone (3 s)`;
+- `Sair` (se houver fila, pergunta `Há N textos pendentes. Sair e descartar?`).
+
+Status exibidos, em ordem de prioridade:
+`Erro de conexão` > `Texto aguardando inserção` (fila > 0) > `Conectando…` > `Ditado ativo` >
+`Ditado desativado`.
+
+Se a janela-alvo perde o foco antes do texto ficar pronto, o app enfileira e avisa
+`Texto aguardando inserção: a janela de destino não está ativa (N bloco(s)).`; ao voltar o foco,
+a colagem é automática.
+
+## Providers
+
+| Preset | Transporte | Endpoint padrão | Modelo padrão | Chave |
+|---|---|---|---|---|
+| `xai` | streaming WebSocket | `wss://api.x.ai/v1/stt` | `grok-voice-transcribe-2.0` | `XAI_API_KEY` |
+| `opencode` | batch OpenAI-compatível | `https://opencode.ai/inference/openai/v1` | `grok-voice-transcribe-2.0` | `OPENCODE_API_KEY` |
+| `openrouter` | batch OpenAI-compatível | `https://openrouter.ai/api/v1` | `x-ai/grok-stt-2.0` | `OPENROUTER_API_KEY` |
+| `nvidia` | batch (NVCF) | `https://2b940e91-a70e-4483-a958-d50408b96589.invocation.api.nvcf.nvidia.com` | (do host) | `NVIDIA_API_KEY` |
+| `vosk` | local offline | — | `vosk-model-small-pt-0.3` (32 MB) | — |
+| `custom` | batch OpenAI-compatível | `http://127.0.0.1:8000/v1` | — | `LOCAL_STT_API_KEY` |
+
+Limitações conhecidas:
+
+- **xAI (padrão)**: streaming, menor latência; envia `model`, `encoding=pcm`, `sample_rate=16000`,
+  `language`, `interim_results=false`, `endpointing`, `format=true` e um `keyterm` por termo do
+  vocabulário (máx. 100 termos, 50 caracteres cada). Emite texto só quando
+  `is_final && speech_final`; `is_final` sem `speech_final` é ignorado para não duplicar.
+  Queda de conexão: backoff 1, 2, 5, 10, 30 s, sem reenviar áudio antigo; 401/403 é fatal.
+- **OpenCode Zen**: o plano GO só tem `chat`, `decision` e `embedding`; a rota
+  `/inference/openai/v1/audio/transcriptions` existe (401 sem chave) mas o formato multipart não
+  foi confirmado com credencial. Preset **experimental** — se responder 404/400, use `openrouter`
+  ou `xai`. Cobrança por minuto quando aplicável.
+- **OpenRouter**: `POST /api/v1/audio/transcriptions` com multipart (`file`, `model`, `language`,
+  `prompt`); emite prompt com o vocabulário.
+- **NVIDIA NIM**: ASR hospedado por host de função NVCF, 25 idiomas europeus; o preset usa
+  `language=pt-PT`.
+- **Vosk**: 100% offline. O modelo não é baixado automaticamente fora da aba Provedor
+  (`Baixar modelo Vosk pt-BR (32 MB)` → `%LOCALAPPDATA%\VozBridge\models\vosk-model-small-pt-0.3`).
+- **Batch em geral**: a transcrição chega ~1–3 s após a pausa (segmentação por RMS + silêncio);
+  o estado continua `Ditado ativo` e o texto é inserido quando chega. Utterances maiores que 60 s
+  são cortadas em um envio.
+
+## Vocabulário e correções
+
+- Vocabulário (aba Vocabulário): até 100 termos, 50 caracteres cada. No xAI vira `keyterm`
+  repetido; nos batch vira `prompt` (limite 1000 caracteres).
+- Correções (aba Correções): grade `De` → `Para`, aplicada **apenas em palavras inteiras**,
+  sem diferenciar maiúsculas/minúsculas, uma passada, regra mais longa primeiro. Lista vazia não
+  altera nada.
+- Junção de blocos: quando dois textos seguidos vão para a mesma janela, o app insere um espaço
+  se o anterior não terminar em espaço/quebra e o novo não começar em espaço ou pontuação.
+
+## Testes embutidos
+
+Todos os modos são do próprio executável e devolvem `0` = PASS, `1` = FAIL, `2` = SKIP
+(credencial/modelo ausente). Cada execução grava `%LOCALAPPDATA%\VozBridge\logs\test-<modo>.log`,
+sem transcrição e sem chave.
+
+```powershell
+$exe = 'C:\caminho\para\VozBridge.exe'
+
+# provedor (com --provider xai|opencode|openrouter|nvidia|vosk|custom; padrão = provider salvo)
+Start-Process -FilePath $exe -ArgumentList '--test-connection','--provider','xai' -NoNewWindow -Wait -PassThru |
+  Select-Object ExitCode
+
+Start-Process -FilePath $exe -ArgumentList '--test-mic'        -NoNewWindow -Wait -PassThru | Select-Object ExitCode
+Start-Process -FilePath $exe -ArgumentList '--test-paste'      -NoNewWindow -Wait -PassThru | Select-Object ExitCode
+Start-Process -FilePath $exe -ArgumentList '--test-no-audio'   -NoNewWindow -Wait -PassThru | Select-Object ExitCode
+Start-Process -FilePath $exe -ArgumentList '--help'            -NoNewWindow -Wait -PassThru | Select-Object ExitCode
+```
+
+Saídas esperadas:
+
+- `--test-connection`: mostra `provider`, `transport`, `endpoint`, `model` e
+  `keyEnv=NOME=SET|UNSET` (nunca o valor). xAI com chave conecta, espera `transcript.created`,
+  envia 1 s de silêncio em frames de 100 ms, `finalize`, `audio.done` → `PASS`. Batch envia um WAV
+  de 1 s de silêncio em memória → `PASS` em 2xx. Vosk carrega o modelo e processa 0,5 s de
+  silêncio → `PASS`. Sem chave: `API alcançável, credencial ausente` + exit `2`.
+- `--test-mic`: 3 s de captura, RMS/pico a cada 500 ms; `PASS` se o dispositivo abriu e chegaram
+  frames; aviso `silêncio — fale algo` quando o pico < 100.
+- `--test-paste`: espera 5 s (`Foque a janela de destino`), grava
+  `Teste VozBridge: ação, coração, ção! 123.` no clipboard, envia o chord configurado (sem Enter),
+  imprime os títulos do foreground antes/depois e `PASS` se o clipboard foi definido e o foco não
+  mudou. **Confirme visualmente** que o texto apareceu e que nenhuma linha nova foi criada.
+- `--test-no-audio`: varre `%LOCALAPPDATA%\VozBridge`, a pasta do executável e
+  `%TEMP%\VozBridge` por `.wav .pcm .raw .mp3 .ogg .opus .flac .m4a .webm`; `PASS` se nenhum
+  existir.
+
+## Prova de que nenhum áudio vai para o disco
+
+- `MicrophoneCapture` copia cada frame para `byte[]` e entrega por evento; nenhum `FileStream`,
+  `File.WriteAllBytes` ou `File.Create` no caminho de áudio.
+- `WavEncoder.ToWav` monta o header RIFF **em memória**; o `MultipartFormDataContent` recebe
+  `audio.wav` como `ByteArrayContent`.
+- Logs (`%LOCALAPPDATA%\VozBridge\logs`) e configuração (`%APPDATA%\VozBridge\settings.json`)
+  são texto; nenhum é escrito com áudio ou transcrição.
+- Verificação automatizada: `--test-no-audio` (exit `0`).
+
+## Troubleshooting
+
+| Sintoma | Causa / solução |
+|---|---|
+| `0x800711C7` ao iniciar (pasta **ou** arquivo único) | Smart App Control / Code Integrity bloqueia binário não assinado; não há contorno de empacotamento (single-file também é bloqueado) — assine o executável ou rode em máquina com SAC desativado |
+| Balão `Não foi possível registrar o atalho F9: já está em uso.` | Outro app usa a combinação; troque em Configurações → Geral |
+| `microfone não entregou áudio` | Windows → Privacidade → Microfone → permitir apps da área de trabalho |
+| `Credencial inválida ou ausente (401/403)` | Variável de ambiente não definida/errada para o provider ativo |
+| Texto não aparece no terminal | Terminal intercepta `Ctrl+V`; salve `Ctrl+Shift+V` em Configurações → Geral |
+| Texto não aparece em app elevado | UIPI: rode o VozBridge com o mesmo nível de integridade do destino |
+| `Texto aguardando inserção` | A janela-alvo perdeu o foco; volte para ela (colagem automática) ou use o menu |
+| Clipboard travado por outro app | O app tenta 5× de 40 ms; se falhar, o texto vai para a fila |
+| `settings.json` corrompido | O arquivo é renomeado para `settings.bad-<timestamp>.json` e os padrões são usados |
+
+## Limitações de verificação deste ambiente
+
+Esta máquina de desenvolvimento tem **Smart App Control ativo**
+(`HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy\VerifiedAndReputablePolicyState = 1`) e ele
+bloqueia binários não assinados na criação do processo e no carregamento de assemblies:
+
+```
+Microsoft-Windows-CodeIntegrity/Operational  id 3077/3033
+Policy ID: {0283ac0f-fff1-49ae-ada1-8a933130cad6}
+Erro: 0x800711C7 ("Uma política de Controle de Aplicativo bloqueou este arquivo")
+```
+
+Isso ocorre tanto com `dist/` (pasta) quanto com `dist-single/` (arquivo único); remover a
+Marca-da-Web não muda nada (o arquivo só tem o stream `:$DATA`). Consequência prática:
+
+| Item | Situação neste ambiente |
+|---|---|
+| SDK 10.0.404, build e publicações (`dist/`, `dist-single/`) | **verificado** |
+| `--test-no-audio` | **verificado** (PASS, exit 0) |
+| `--test-connection --provider xai` | **SKIP** (exit 2): endpoint alcançável, `XAI_API_KEY` ausente |
+| `--test-connection --provider opencode` | **SKIP** (exit 2): HTTP 401 sem chave |
+| `--test-connection --provider openrouter` | formato multipart corrigido e revalidado; resposta final 403 por limite da própria chave (`$0.00 de $0.00`) |
+| `--test-connection --provider nvidia` | HTTP 403 “Authorization failed” (o mesmo com `curl`; credencial/endpoint, não o app) |
+| `--test-mic`, `--test-paste`, Vosk, smoke da bandeja/F9/Herdr | **bloqueado**: exigem executar o binário no Windows |
+
+Para validar os itens bloqueados, rode em uma máquina sem SAC ou assine o executável com um
+certificado de assinatura de código com reputação reconhecida (o SAC não aceita autoassinado).
+
+## Privacidade
+
+- Áudio existe apenas em memória e é enviado ao provedor configurado (ou processado localmente no
+  Vosk). Nenhum áudio é gravado, versionado ou enviado a outro destino.
+- A fila de textos pendentes é apenas em memória; ao sair, o app pergunta antes de descartar.
+- Nenhuma chave é gravada em disco ou em log; `keyEnv` aparece apenas como `SET`/`UNSET`.
+- Nenhum Enter é enviado e nenhum comando é executado — só clipboard + `Ctrl+V`.
+
+## Estrutura
+
+```
+VozBridge/
+  Program.cs                  entrada: modos de teste, mutex, Application.Run
+  App/                        estado do ditado, alvo, fila, bandeja, dispatcher de UI
+  Audio/MicrophoneCapture.cs  NAudio WaveInEvent 16 kHz/16-bit/mono
+  Config/                     settings.json, presets, normalização de texto
+  Input/                      P/Invoke, atalhos globais, watcher de foreground
+  Insertion/                  clipboard + Ctrl+V, fila de pendentes
+  Stt/                        xAI streaming, batch OpenAI-compatível, Vosk local, WAV em memória
+  Ui/                         ícone de status, formulário de configurações
+scripts/build.sh              publica dist/ (pasta) e dist-single/ (arquivo único)
+```

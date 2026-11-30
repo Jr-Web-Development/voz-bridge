@@ -1,0 +1,45 @@
+using VozBridge.App;
+using VozBridge.Diagnostics;
+
+namespace VozBridge;
+
+internal static class Program
+{
+    internal const string SingleInstanceMutexName = "VozBridge.SingleInstance";
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (TestModes.TryRun(args, out var exitCode))
+        {
+            return exitCode;
+        }
+
+        using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isNew);
+        if (!isNew)
+        {
+            return 0;
+        }
+
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        try
+        {
+            Application.Run(new TrayApplicationContext());
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Falha fatal na aplicação", ex);
+            MessageBox.Show(
+                $"VozBridge encerrou com erro: {ex.Message}",
+                "VozBridge",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            return 1;
+        }
+
+        return 0;
+    }
+}

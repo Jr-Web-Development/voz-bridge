@@ -1,0 +1,363 @@
+using VozBridge.Config;
+using VozBridge.Input;
+using VozBridge.Insertion;
+
+namespace VozBridge.App;
+
+/// <summary>Ícone de bandeja, menu, atalhos globais e ciclo de vida da aplicação.</summary>
+public sealed class TrayApplicationContext : ApplicationContext
+{
+    private readonly SettingsStore _store = new();
+    private readonly UiDispatcher _dispatcher;
+    private readonly TextInserter _inserter;
+    private readonly PendingQueue _queue;
+    private readonly GlobalHotkeys _hotkeys = new();
+    private readonly ForegroundWatcher _watcher;
+    private readonly NotifyIcon _tray = new();
+    private readonly ContextMenuStrip _menu = new();
+    private readonly ToolStripMenuItem _statusItem = new() { Enabled = false };
+    private readonly ToolStripMenuItem _toggleItem = new();
+    private readonly ToolStripMenuItem _pasteItem = new();
+    private readonly ToolStripMenuItem _clearItem = new();
+
+    private readonly DictationController _controller;
+    private AppSettings _settings;
+    private bool _exiting;
+
+    public TrayApplicationContext()
+    {
+        AppPaths.EnsureAll();
+        _settings = _store.Load();
+
+        // Criado na thread principal, antes de o loop de mensagens existir.
+        _dispatcher = new UiDispatcher();
+        _inserter = new TextInserter(_dispatcher);
+        _queue = new PendingQueue(_inserter);
+        _watcher = new ForegroundWatcher(_dispatcher);
+        _controller = new DictationController(_dispatcher, _settings, _inserter, _queue);
+        _controller.StateChanged += UpdateTray;
+        _controller.Notify += ShowBalloon;
+
+        BuildMenu();
+
+        _tray.Icon = Ui.StatusIconFactory.For(DictationState.Disabled);
+        _tray.Text = StatusPresenter.Tooltip(StatusPresenter.Describe(DictationState.Disabled));
+        _tray.ContextMenuStrip = _menu;
+        _tray.Visible = true;
+        _tray.DoubleClick += (_, _) => ToggleDictation();
+
+        _hotkeys.PrimaryPressed += ToggleDictation;
+        _hotkeys.EmergencyPressed += EmergencyStop;
+        var registration = _hotkeys.Register(_settings.PrimaryHotkey);
+        if (!registration.PrimaryOk)
+        {
+            ShowBalloon(registration.Error ?? "Atalho principal indisponível.");
+        }
+
+        if (!registration.EmergencyOk)
+        {
+            ShowBalloon($"Não foi possível registrar {AppSettings.EmergencyHotkey}: já está em uso.");
+        }
+
+        _watcher.ForegroundChanged += _controller.HandleForegroundChanged;
+        _watcher.Start();
+
+        UpdateTray();
+    }
+
+    private void BuildMenu()
+    {
+        _statusItem.Text = "Ditado desativado";
+        _menu.Items.Add(_statusItem);
+        _menu.Items.Add(new ToolStripSeparator());
+
+        _toggleItem.Click += (_, _) => ToggleDictation();
+        _menu.Items.Add(_toggleItem);
+
+        _pasteItem.Click += async (_, _) => await PastePendingAsync();
+        _menu.Items.Add(_pasteItem);
+
+        _clearItem.Click += (_, _) => ClearQueue();
+        _menu.Items.Add(_clearItem);
+        _menu.Items.Add(new ToolStripSeparator());
+
+        var settingsItem = new ToolStripMenuItem("Configurações…");
+        settingsItem.Click += (_, _) => OpenSettings();
+        _menu.Items.Add(settingsItem);
+
+        var micItem = new ToolStripMenuItem("Testar microfone (3 s)");
+        micItem.Click += async (_, _) => await TestMicrophoneAsync();
+        _menu.Items.Add(micItem);
+
+        _menu.Items.Add(new ToolStripSeparator());
+        var exitItem = new ToolStripMenuItem("Sair");
+        exitItem.Click += (_, _) => RequestExit();
+        _menu.Items.Add(exitItem);
+
+        _menu.Opening += (_, _) => UpdateTray();
+    }
+
+    private void ToggleDictation()
+    {
+        _ = ToggleDictationAsync();
+    }
+
+    private async Task ToggleDictationAsync()
+    {
+        try
+        {
+            await _controller.ToggleAsync();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao alternar ditado", ex);
+            ShowBalloon($"Falha ao alternar ditado: {ex.Message}");
+        }
+
+        UpdateTray();
+    }
+
+    private void EmergencyStop()
+    {
+        _ = EmergencyStopAsync();
+    }
+
+    private async Task EmergencyStopAsync()
+    {
+        try
+        {
+            await _controller.EmergencyStopAsync();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha na parada de emergência", ex);
+        }
+
+        UpdateTray();
+    }
+
+    private async Task PastePendingAsync()
+    {
+        try
+        {
+            var pasted = await _controller.PasteForActiveWindowAsync();
+            if (pasted == 0)
+            {
+                ShowBalloon("Nenhum texto pendente para a janela ativa.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao colar pendentes", ex);
+        }
+
+        UpdateTray();
+    }
+
+    private void ClearQueue()
+    {
+        var removed = _queue.Clear();
+        if (removed > 0)
+        {
+            ShowBalloon($"Fila limpa ({removed} texto(s) descartado(s)).");
+        }
+
+        UpdateTray();
+    }
+
+    private void OpenSettings()
+    {
+        var wasDictating = _controller.IsDictating;
+        if (wasDictating)
+        {
+            ShowBalloon("Pare o ditado antes de alterar as configurações.");
+            return;
+        }
+
+        using var form = new Ui.SettingsForm(_settings, TestHotkeyForForm);
+        if (form.ShowDialog() != DialogResult.OK)
+        {
+            return;
+        }
+
+        var updated = form.Result;
+        updated.Normalize();
+        try
+        {
+            _store.Save(updated);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao salvar configurações", ex);
+            ShowBalloon($"Não foi possível salvar as configurações: {ex.Message}");
+            return;
+        }
+
+        _settings = updated;
+        _controller.ApplySettings(updated);
+
+        var registration = _hotkeys.Register(_settings.PrimaryHotkey);
+        if (!registration.PrimaryOk)
+        {
+            ShowBalloon(registration.Error ?? "Atalho principal indisponível.");
+        }
+
+        ShowBalloon("Configurações salvas.");
+        UpdateTray();
+    }
+
+    /// <summary>Testa a combinação liberando temporariamente os atalhos reais do app.</summary>
+    private (bool Ok, string? Error) TestHotkeyForForm(string hotkey)
+    {
+        _hotkeys.UnregisterAll();
+        try
+        {
+            return GlobalHotkeys.TryTestRegister(hotkey, out var error) ? (true, null) : (false, error);
+        }
+        finally
+        {
+            _hotkeys.Register(_settings.PrimaryHotkey);
+        }
+    }
+
+    private async Task TestMicrophoneAsync()
+    {
+        if (_controller.Microphone.IsRecording)
+        {
+            ShowBalloon("O microfone está em uso pelo ditado ativo.");
+            return;
+        }
+
+        using var mic = new Audio.MicrophoneCapture();
+        var frames = 0;
+        var peak = 0;
+        var peakLock = new object();
+        mic.OnPcm16 += frame =>
+        {
+            Interlocked.Increment(ref frames);
+            var localPeak = Peak(frame);
+            lock (peakLock)
+            {
+                if (localPeak > peak)
+                {
+                    peak = localPeak;
+                }
+            }
+        };
+
+        try
+        {
+            mic.Start();
+        }
+        catch (Audio.MicrophoneUnavailableException ex)
+        {
+            ShowBalloon(ex.Message);
+            return;
+        }
+
+        ShowBalloon("Testando microfone por 3 s — fale algo.");
+        await Task.Delay(3000);
+        mic.Stop();
+
+        var count = Volatile.Read(ref frames);
+        int observed;
+        lock (peakLock)
+        {
+            observed = peak;
+        }
+
+        if (count == 0)
+        {
+            ShowBalloon("Microfone não entregou áudio. Verifique Privacidade → Microfone.");
+            return;
+        }
+
+        var hint = observed < 100 ? " (silêncio — fale algo)" : "";
+        ShowBalloon($"Microfone OK: {count} frames, pico {observed}{hint}.");
+    }
+
+    private static int Peak(byte[] pcm)
+    {
+        var peak = 0;
+        for (var i = 0; i + 1 < pcm.Length; i += 2)
+        {
+            var sample = (short)(pcm[i] | (pcm[i + 1] << 8));
+            var abs = Math.Abs((int)sample);
+            if (abs > peak)
+            {
+                peak = abs;
+            }
+        }
+
+        return peak;
+    }
+
+    private void UpdateTray()
+    {
+        var effective = _controller.EffectiveState;
+        var description = StatusPresenter.Describe(effective);
+        _statusItem.Text = description;
+        _toggleItem.Text = _controller.IsDictating
+            ? $"Desativar ditado ({_settings.PrimaryHotkey})"
+            : $"Ativar ditado ({_settings.PrimaryHotkey})";
+        _pasteItem.Text = $"Colar pendente na janela ativa ({_queue.Count})";
+        _pasteItem.Enabled = _queue.Count > 0;
+        _clearItem.Text = $"Limpar fila ({_queue.Count})";
+        _clearItem.Enabled = _queue.Count > 0;
+        _tray.Text = StatusPresenter.Tooltip(description);
+        _tray.Icon = Ui.StatusIconFactory.For(effective);
+    }
+
+    private void ShowBalloon(string message)
+    {
+        if (_exiting || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        try
+        {
+            _tray.ShowBalloonTip(3500, "VozBridge", message, ToolTipIcon.Info);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao exibir balão", ex);
+        }
+    }
+
+    private void RequestExit()
+    {
+        if (_queue.Count > 0)
+        {
+            var answer = MessageBox.Show(
+                $"Há {_queue.Count} textos pendentes. Sair e descartar?",
+                "VozBridge",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes)
+            {
+                return;
+            }
+        }
+
+        _exiting = true;
+        _tray.Visible = false;
+
+        _hotkeys.UnregisterAll();
+        _hotkeys.Dispose();
+        _watcher.Dispose();
+
+        try
+        {
+            _controller.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao descartar o controlador", ex);
+        }
+
+        _tray.Dispose();
+        _menu.Dispose();
+        ExitThread();
+    }
+}
