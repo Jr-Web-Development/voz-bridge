@@ -9,13 +9,18 @@ namespace VozBridge.Stt;
 public sealed class VoskLocalProvider : ISttProvider
 {
     private readonly ProviderConfig _config;
+    // 200 frames de 100 ms (~20 s): se o decode atrasar, o áudio espera em vez de ser jogado
+    // fora. Antes eram 32 frames com DropOldest, o que perdia palavras em silêncio.
+    private const int MaxQueuedFrames = 200;
     private readonly Channel<byte[]> _audio = Channel.CreateBounded<byte[]>(
-        new BoundedChannelOptions(32)
+        new BoundedChannelOptions(MaxQueuedFrames)
         {
-            FullMode = BoundedChannelFullMode.DropOldest,
+            FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
             SingleWriter = false,
         });
+
+    private int _droppedFrames;
 
     private Model? _model;
     private VoskRecognizer? _recognizer;
@@ -97,7 +102,17 @@ public sealed class VoskLocalProvider : ISttProvider
             return ValueTask.CompletedTask;
         }
 
-        _audio.Writer.TryWrite(pcm16.ToArray());
+        // Nunca bloquear o callback de áudio: se a fila encher, conta e avisa uma vez por segundo.
+        if (!_audio.Writer.TryWrite(pcm16.ToArray()))
+        {
+            var dropped = Interlocked.Increment(ref _droppedFrames);
+            if (dropped % 10 == 1)
+            {
+                Diagnostics.Log.Error(
+                    $"Decode do Vosk mais lento que o áudio em tempo real: {dropped} frames descartados.");
+            }
+        }
+
         return ValueTask.CompletedTask;
     }
 

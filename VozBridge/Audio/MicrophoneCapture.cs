@@ -182,7 +182,7 @@ public sealed class MicrophoneCapture : IDisposable
             {
                 WaveFormat = new WaveFormat(SampleRate, BitsPerSample, Channels),
                 BufferMilliseconds = BufferMilliseconds,
-                NumberOfBuffers = 3,
+                NumberOfBuffers = 4,
                 DeviceNumber = -1,
             };
 
