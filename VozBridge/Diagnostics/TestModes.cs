@@ -318,9 +318,9 @@ public static class TestModes
         const string text = "Teste VozBridge: ação, coração, ção! 123.";
 
         var settings = new SettingsStore().Load();
-        var before = NativeMethods.GetForegroundWindow();
-        var beforeTitle = NativeMethods.WindowTitle(before);
-        Line(lines, $"Foque a janela de destino. Colando em 5 s na janela: '{beforeTitle}'");
+        var initial = NativeMethods.GetForegroundWindow();
+        var initialTitle = NativeMethods.WindowTitle(initial);
+        Line(lines, $"Foque a janela de destino. Colando em 5 s na janela: '{initialTitle}'");
 
         for (var i = 5; i > 0; i--)
         {
@@ -335,6 +335,16 @@ public static class TestModes
         if (target == IntPtr.Zero)
         {
             Line(lines, "FAIL: nenhuma janela ativa.");
+            return Fail;
+        }
+
+        // Não colar em janela errada: se o foco mudou durante a contagem (ex.: outro app roubou
+        // o foco), aborta sem enviar tecla. Antes isso virava PASS e colava no app errado.
+        if (initial != target)
+        {
+            Line(lines,
+                $"FAIL: a janela em foco mudou durante a contagem (0x{initial.ToInt64():X} → 0x{target.ToInt64():X}). "
+                + "Nada foi colado; foque o destino e repita.");
             return Fail;
         }
 
