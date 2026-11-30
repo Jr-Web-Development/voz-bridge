@@ -17,7 +17,9 @@ public sealed class SettingsForm : Form
 
     private readonly ComboBox _providerCombo = new();
     private readonly TextBox _baseUrl = new();
-    private readonly TextBox _model = new();
+    private readonly ComboBox _model = new();
+    private readonly Button _listModels = new() { Text = "Listar…", AutoSize = true };
+    private readonly Label _modelStatus = new();
     private readonly TextBox _keyEnv = new();
     private readonly TextBox _language = new();
     private readonly CheckBox _sendPrompt = new();
@@ -148,8 +150,17 @@ public sealed class SettingsForm : Form
         _baseUrl.Width = 380;
         AddRow(table, "Base URL", _baseUrl);
 
-        _model.Width = 380;
-        AddRow(table, "Modelo", _model);
+        _model.DropDownStyle = ComboBoxStyle.DropDown;
+        _model.Width = 300;
+        var modelRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        modelRow.Controls.Add(_model);
+        modelRow.Controls.Add(_listModels);
+        AddRow(table, "Modelo", modelRow);
+        _listModels.Click += OnListModels;
+
+        _modelStatus.AutoSize = true;
+        _modelStatus.ForeColor = SystemColors.GrayText;
+        AddRow(table, "", _modelStatus);
 
         _keyEnv.Width = 380;
         AddRow(table, "Variável da chave", _keyEnv);
@@ -158,6 +169,7 @@ public sealed class SettingsForm : Form
         AddRow(table, "Idioma", _language);
 
         _sendPrompt.Text = "Enviar prompt/vocabulário";
+        _sendPrompt.Enabled = true;
         _sendPrompt.AutoSize = true;
         AddRow(table, "", _sendPrompt);
 
@@ -358,9 +370,20 @@ public sealed class SettingsForm : Form
             : config.ModelPath;
         _voskPath.Enabled = item.Preset.Transport == SttTransport.VoskLocal;
         _voskDownload.Enabled = item.Preset.Transport == SttTransport.VoskLocal;
-        _voskStatus.Text = item.Preset.Transport == SttTransport.VoskLocal
-            ? "O modelo é baixado uma vez e usado offline."
-            : "";
+        var transport = item.Preset.Transport;
+        var isVosk = transport == SttTransport.VoskLocal;
+        _voskStatus.Text = isVosk ? "O modelo é baixado uma vez e usado offline." : "";
+        _baseUrl.Enabled = !isVosk;
+        _model.Enabled = !isVosk;
+        _keyEnv.Enabled = !isVosk;
+        _language.Enabled = !isVosk;
+        _sendPrompt.Enabled = !isVosk;
+        _listModels.Enabled = transport == SttTransport.OpenAiBatch;
+        _modelStatus.Text = isVosk
+            ? "Vosk é offline: não usa nome de modelo nem chave de API."
+            : transport == SttTransport.OpenAiBatch
+                ? "Use o botão Listar… para ver os modelos que o provedor expõe."
+                : "xAI streaming usa o modelo de transcrição do preset (ex.: grok-voice-transcribe-2.0).";
         _loadingProvider = false;
         _loadedProviderId = item.Preset.Id;
     }
@@ -372,7 +395,7 @@ public sealed class SettingsForm : Form
     {
         var config = _working.ProviderOrDefault(providerId);
         config.BaseUrl = _baseUrl.Text.Trim();
-        config.Model = _model.Text.Trim();
+        config.Model = (_model.Text ?? "").Trim();
         config.KeyEnv = _keyEnv.Text.Trim();
         config.Language = _language.Text.Trim();
         config.SendPrompt = _sendPrompt.Checked;
@@ -459,6 +482,101 @@ public sealed class SettingsForm : Form
             _voskDownload.Enabled = true;
         }
     }
+
+    private async void OnListModels(object? sender, EventArgs e)
+    {
+        var baseUrl = _baseUrl.Text.Trim();
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            Warn("Preencha a Base URL antes de listar os modelos.");
+            return;
+        }
+
+        _listModels.Enabled = false;
+        _modelStatus.Text = "Consultando modelos…";
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            var key = Environment.GetEnvironmentVariable(_keyEnv.Text.Trim())?.Trim();
+            if (!string.IsNullOrEmpty(key))
+            {
+                http.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            }
+
+            var url = $"{baseUrl.TrimEnd('/')}/models";
+            var response = await http.GetAsync(url);
+            var body = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                _modelStatus.Text = $"{(int)response.StatusCode} ao listar: {Truncate(body, 160)}";
+                return;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var ids = new List<string>();
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("data", out var data) &&
+                data.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var item in data.EnumerateArray())
+                {
+                    if (item.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        ids.Add(id.GetString() ?? "");
+                    }
+                }
+            }
+
+            ids = ids.Where(i => i.Length > 0).Distinct().OrderBy(i => i).ToList();
+            if (ids.Count == 0)
+            {
+                _modelStatus.Text = "O provedor não retornou modelos; digite o nome manualmente.";
+                return;
+            }
+
+            // Modelos de fala primeiro: catálogos como o do OpenRouter NÃO listam os modelos de
+            // transcrição, então o nome do preset continua sendo o caminho normal.
+            var speech = ids.Where(IsSpeechModel).ToList();
+            var ordered = speech.Concat(ids.Where(i => !IsSpeechModel(i))).ToList();
+
+            _model.Items.Clear();
+            foreach (var id in ordered)
+            {
+                _model.Items.Add(id);
+            }
+
+            if (speech.Count > 0 &&
+                (string.IsNullOrWhiteSpace(_model.Text) ||
+                 !ids.Contains(_model.Text, StringComparer.OrdinalIgnoreCase)))
+            {
+                _model.Text = speech[0];
+            }
+
+            _modelStatus.Text = speech.Count > 0
+                ? $"{ids.Count} modelo(s), {speech.Count} de fala (no topo da lista)."
+                : $"{ids.Count} modelo(s), nenhum de transcrição listado — mantenha o modelo do preset.";
+        }
+        catch (Exception ex)
+        {
+            _modelStatus.Text = $"Falha ao listar modelos: {ex.Message}";
+            Diagnostics.Log.Error("Listagem de modelos falhou", ex);
+        }
+        finally
+        {
+            _listModels.Enabled = true;
+        }
+    }
+
+    private static bool IsSpeechModel(string id) =>
+        id.Contains("stt", StringComparison.OrdinalIgnoreCase)
+        || id.Contains("transcri", StringComparison.OrdinalIgnoreCase)
+        || id.Contains("whisper", StringComparison.OrdinalIgnoreCase)
+        || id.Contains("asr", StringComparison.OrdinalIgnoreCase)
+        || id.Contains("parakeet", StringComparison.OrdinalIgnoreCase);
+
+    private static string Truncate(string value, int max) =>
+        value.Length <= max ? value : value[..max];
 
     private void OnSave(object? sender, EventArgs e)
     {
