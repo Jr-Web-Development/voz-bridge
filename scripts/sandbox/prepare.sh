@@ -49,7 +49,8 @@ cat > "$DEST/vozbridge.wsb" <<XML
 </Configuration>
 XML
 
-cat > "$DEST/LEIA-ME.txt" <<'TXT'
+printf '\xEF\xBB\xBF' > "$DEST/LEIA-ME.txt"
+cat >> "$DEST/LEIA-ME.txt" <<'TXT'
 TESTE DO VOZBRIDGE NO WINDOWS SANDBOX
 =====================================
 
