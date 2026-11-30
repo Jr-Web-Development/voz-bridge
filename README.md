@@ -122,15 +122,19 @@ Caminho recomendado (assinatura real):
 4. Nativas de terceiros (`libvosk.dll` e o runtime .NET) continuam sem assinatura nossa — se o
    Vosk precisar rodar sob SAC, isso é um limite do pacote de terceiros, não do VozBridge.
 
-Instalador (Inno Setup 6+, opcional):
+Instalador (Inno Setup 6+, opcional) — **script pronto, não compilado neste ambiente**:
 
 ```powershell
 iscc installer\VozBridge.iss    # usa dist\ como payload e gera installer\Output\VozBridge-Setup-1.0.0.exe
 ```
 
-Cria atalhos no menu Iniciar/área de trabalho, opção de iniciar com o Windows e desinstalador;
-configuração (`%APPDATA%`) e logs (`%LOCALAPPDATA%`) não são apagados na desinstalação.
-O instalador também precisa de assinatura para passar no SAC.
+O Inno Setup não está instalado aqui (a instalação exige admin/UAC), então o `.iss` não foi
+executado nesta máquina; trate-o como configuração a validar no primeiro build do instalador.
+Ele declara `AppMutex=VozBridge.SingleInstance` (mesmo mutex de `Program.cs`), porque o app é só
+de bandeja e sem janela principal: sem isso um upgrade com o VozBridge aberto falharia ao
+substituir arquivos. Cria atalhos no menu Iniciar/área de trabalho, opção de iniciar com o
+Windows e desinstalador; configuração (`%APPDATA%`) e logs (`%LOCALAPPDATA%`) não são apagados
+na desinstalação. O instalador também precisa de assinatura para passar no SAC.
 
 Alternativa sem comprar certificado: publicar na **Microsoft Store** (conta individual gratuita),
 que reassina o pacote com certificado Microsoft — exige empacotamento MSIX e a conta do usuário.
@@ -315,5 +319,5 @@ VozBridge/
   Ui/                         ícone de status, formulário de configurações
 scripts/build.sh              publica dist/ (pasta) e dist-single/ (arquivo único)
 scripts/sign.sh               assina os binários (osslsigncode + .pfx de CA, RFC3161)
-installer/VozBridge.iss       instalador Inno Setup 6 (atalhos, autostart, desinstalador)
+installer/VozBridge.iss       instalador Inno Setup 6 (atalhos, autostart, desinstalador; não compilado aqui)
 ```

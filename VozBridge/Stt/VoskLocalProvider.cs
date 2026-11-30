@@ -21,6 +21,7 @@ public sealed class VoskLocalProvider : ISttProvider
     private VoskRecognizer? _recognizer;
     private CancellationTokenSource? _cts;
     private Task? _worker;
+    private bool _nativeAbandoned;
     private bool _disposed;
 
     public VoskLocalProvider(ProviderConfig config) => _config = config;
@@ -147,6 +148,13 @@ public sealed class VoskLocalProvider : ISttProvider
     {
         _audio.Writer.TryComplete();
 
+        // Worker abandonado pode estar dentro de AcceptWaveform: nunca tocar nas nativas
+        // depois disso (nem em chamadas repetidas de StopAsync via DisposeAsync).
+        if (_nativeAbandoned)
+        {
+            return;
+        }
+
         var worker = _worker;
         if (worker is not null)
         {
@@ -160,6 +168,7 @@ public sealed class VoskLocalProvider : ISttProvider
                 // seria uso de memória nativa liberada: mantém os recursos até o processo sair.
                 Diagnostics.Log.Error(
                     "Worker Vosk não terminou em 3 s; recursos nativos mantidos (sem dispose).");
+                _nativeAbandoned = true;
                 _worker = null;
                 try
                 {

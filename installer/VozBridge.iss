@@ -4,6 +4,8 @@
 ; Saída:     installer\Output\VozBridge-Setup-<versao>.exe
 ;
 ; Pré-requisitos: rodar `bash scripts/build.sh` antes (gera dist\).
+; NÃO COMPILADO no ambiente de desenvolvimento (Inno Setup ausente; instalar exige admin/UAC):
+; valide com `iscc` na primeira vez.
 ; Sem certificado de assinatura, o Windows 11 com Smart App Control bloqueia o
 ; instalador e o app — assine com scripts/sign.sh (ou com signtool) e recompile.
 
@@ -15,6 +17,8 @@
 
 [Setup]
 AppId={{7B2F0C1E-4C6B-4F0B-9C1F-6B7A2C9D0E31}
+; Mesmo mutex de Program.cs: app é só de bandeja, sem janela principal para o Restart Manager fechar.
+AppMutex=VozBridge.SingleInstance
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
