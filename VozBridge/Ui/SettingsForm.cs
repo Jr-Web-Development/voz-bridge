@@ -30,6 +30,7 @@ public sealed class SettingsForm : Form
     private readonly ListBox _termList = new();
     private readonly TextBox _termInput = new();
     private readonly Label _termInfo = new();
+    private readonly Label _termsHint = new();
 
     private readonly DataGridView _correctionsGrid = new();
 
@@ -203,6 +204,7 @@ public sealed class SettingsForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         _termList.Dock = DockStyle.Fill;
         _termList.IntegralHeight = false;
@@ -222,6 +224,11 @@ public sealed class SettingsForm : Form
         _termInfo.AutoSize = true;
         _termInfo.ForeColor = SystemColors.GrayText;
         layout.Controls.Add(_termInfo, 0, 2);
+
+        _termsHint.AutoSize = true;
+        _termsHint.MaximumSize = new Size(560, 0);
+        _termsHint.ForeColor = SystemColors.GrayText;
+        layout.Controls.Add(_termsHint, 0, 3);
 
         page.Controls.Add(layout);
         return page;
@@ -379,6 +386,11 @@ public sealed class SettingsForm : Form
         _language.Enabled = !isVosk;
         _sendPrompt.Enabled = !isVosk;
         _listModels.Enabled = transport == SttTransport.OpenAiBatch;
+        _termsHint.Text = isVosk
+            ? "Vosk local NÃO usa vocabulário (o modelo é estático e não aprende seu jeito de "
+              + "falar). Para corrigir erros recorrentes, use a aba Correções (De → Para)."
+            : "Neste provedor o vocabulário é enviado para enviesar o reconhecimento "
+              + "(keyterm/prompt). Correções continuam valendo para todos os provedores.";
         _modelStatus.Text = isVosk
             ? "Vosk é offline: não usa nome de modelo nem chave de API."
             : transport == SttTransport.OpenAiBatch

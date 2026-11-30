@@ -272,6 +272,22 @@ Limitações conhecidas:
 - Junção de blocos: quando dois textos seguidos vão para a mesma janela, o app insere um espaço
   se o anterior não terminar em espaço/quebra e o novo não começar em espaço ou pontuação.
 
+### O app aprende o meu jeito de falar?
+
+**Não aprende acusticamente.** Nenhum modelo é treinado ou ajustado: o Vosk local é estático (não
+existe adaptação online exposta na API) e os provedores de nuvem também não guardam seu áudio para
+treino. O que existe — e funciona — são dois mecanismos explícitos:
+
+| Mecanismo | Vale para | Efeito |
+|---|---|---|
+| **Correções** (`De` → `Para`) | todos os provedores | reescreve erros recorrentes após a transcrição, palavra inteira, case-insensitive |
+| **Vocabulário** | xAI (`keyterm`) e batch (`prompt`) | enviesa o reconhecimento para nomes/jargão ANTES da transcrição |
+| Vocabulário no **Vosk local** | — | **não tem efeito**: o modelo offline ignora termos; use Correções |
+
+Exemplo prático: se o modelo escreve sempre “céu” quando você diz “seu” em uma frase técnica,
+cadastre `céu → seu` em Correções; se aparecem nomes próprios errados, cadastre-os no Vocabulário
+(em provedor de nuvem) e a taxa de acerto sobe.
+
 ## Testes embutidos
 
 Todos os modos são do próprio executável e devolvem `0` = PASS, `1` = FAIL, `2` = SKIP
