@@ -124,7 +124,28 @@ public sealed class TextInserter
             (uint)array.Length,
             array,
             Marshal.SizeOf<NativeMethods.INPUT>());
-        return sent == array.Length;
+        if (sent == array.Length)
+        {
+            return true;
+        }
+
+        // Injeção parcial pode deixar Ctrl/Shift presos: solta tudo antes de desistir.
+        Diagnostics.Log.Error(
+            $"SendInput parcial ({sent}/{array.Length}), erro Win32={Marshal.GetLastWin32Error()}");
+        var release = new List<NativeMethods.INPUT>(3);
+        if (withShift)
+        {
+            release.Add(NativeMethods.KeyUp(NativeMethods.VK_SHIFT));
+        }
+
+        release.Add(NativeMethods.KeyUp((ushort)'V'));
+        release.Add(NativeMethods.KeyUp(NativeMethods.VK_CONTROL));
+        var releaseArray = release.ToArray();
+        NativeMethods.SendInput(
+            (uint)releaseArray.Length,
+            releaseArray,
+            Marshal.SizeOf<NativeMethods.INPUT>());
+        return false;
     }
 
     private void ScheduleClipboardRestore(string previousText, string insertedText)

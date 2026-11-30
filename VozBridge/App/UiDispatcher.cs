@@ -57,4 +57,17 @@ public sealed class UiDispatcher
             Diagnostics.Log.Error("Dispatcher de UI indisponível", ex);
         }
     }
+
+    /// <summary>Libera o handle oculto no encerramento, depois dos callbacks pendentes.</summary>
+    public void Dispose()
+    {
+        try
+        {
+            _marshal.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao descartar o dispatcher de UI", ex);
+        }
+    }
 }

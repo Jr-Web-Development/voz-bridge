@@ -327,6 +327,19 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void RequestExit()
     {
+        // Sair durante o ditado: encerra a sessão de forma graciosa (flush do último texto).
+        if (_controller.IsDictating)
+        {
+            try
+            {
+                _controller.StopAsync().GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Error("Falha ao encerrar o ditado na saída", ex);
+            }
+        }
+
         if (_queue.Count > 0)
         {
             var answer = MessageBox.Show(
@@ -356,6 +369,7 @@ public sealed class TrayApplicationContext : ApplicationContext
             Diagnostics.Log.Error("Falha ao descartar o controlador", ex);
         }
 
+        _dispatcher.Dispose();
         _tray.Dispose();
         _menu.Dispose();
         ExitThread();

@@ -26,7 +26,8 @@ public sealed class OpenAiBatchProvider : ISttProvider
     private readonly Channel<byte[]> _utterances = Channel.CreateBounded<byte[]>(
         new BoundedChannelOptions(8)
         {
-            FullMode = BoundedChannelFullMode.DropOldest,
+            // Utterance já segmentada é fala do usuário: nunca descartar em silêncio.
+            FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
             SingleWriter = false,
         });
@@ -180,7 +181,12 @@ public sealed class OpenAiBatchProvider : ISttProvider
         if (_utterance.Count > 0 && _speechMs >= MinSpeechMs)
         {
             var pcm = _utterance.ToArray();
-            _utterances.Writer.TryWrite(pcm);
+            if (!_utterances.Writer.TryWrite(pcm))
+            {
+                Error?.Invoke(new SttError(
+                    "Fila de transcrição cheia: uma frase foi descartada.",
+                    false));
+            }
         }
 
         _utterance.Clear();

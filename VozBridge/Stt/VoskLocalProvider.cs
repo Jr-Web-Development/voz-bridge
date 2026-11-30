@@ -156,7 +156,21 @@ public sealed class VoskLocalProvider : ISttProvider
             }
             catch (TimeoutException)
             {
-                Diagnostics.Log.Error("Worker Vosk não terminou em 3 s");
+                // Descartar recognizer/model enquanto o worker está dentro de AcceptWaveform
+                // seria uso de memória nativa liberada: mantém os recursos até o processo sair.
+                Diagnostics.Log.Error(
+                    "Worker Vosk não terminou em 3 s; recursos nativos mantidos (sem dispose).");
+                _worker = null;
+                try
+                {
+                    _cts?.Cancel();
+                }
+                catch
+                {
+                    // ignorado
+                }
+
+                return;
             }
         }
 

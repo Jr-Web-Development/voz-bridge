@@ -198,8 +198,9 @@ Saídas esperadas:
 
 - `MicrophoneCapture` copia cada frame para `byte[]` e entrega por evento; nenhum `FileStream`,
   `File.WriteAllBytes` ou `File.Create` no caminho de áudio.
-- `WavEncoder.ToWav` monta o header RIFF **em memória**; o `MultipartFormDataContent` recebe
-  `audio.wav` como `ByteArrayContent`.
+- `WavEncoder.ToWav` monta o header RIFF **em memória**; `MultipartWriter` monta o corpo
+  `multipart/form-data` em um `MemoryStream` (parte `file` com `audio.wav`) e o envia como
+  `ByteArrayContent`.
 - Logs (`%LOCALAPPDATA%\VozBridge\logs`) e configuração (`%APPDATA%\VozBridge\settings.json`)
   são texto; nenhum é escrito com áudio ou transcrição.
 - Verificação automatizada: `--test-no-audio` (exit `0`).
