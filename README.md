@@ -269,8 +269,14 @@ Limitações conhecidas:
   exist”). Validação usada: `POST /api/v1/audio/transcriptions` responde 400 “does not exist”
   para id inválido e 403 de limite de crédito para id válido — o OpenRouter valida o modelo
   antes de cobrar.
-- **NVIDIA NIM**: ASR hospedado por host de função NVCF, 25 idiomas europeus; o preset usa
-  `language=pt-PT`.
+- **NVIDIA NIM**: o preset aponta para um host de função NVCF, que exige uma função habilitada na
+  conta NGC. Medido nesta máquina com uma chave `nvapi-`: a chave **autentica** no catálogo
+  (`GET https://integrate.api.nvidia.com/v1/models` → 200, 30 modelos), mas esse host **não expõe
+  rota de áudio** (`POST /v1/audio/transcriptions` → 404) e a lista não traz nenhum modelo ASR; a
+  função NVCF do preset responde **403 “Authorization failed”**. Ou seja: NVIDIA direto só com
+  entitlement NVCF; sem isso, use os modelos NVIDIA **via OpenRouter**
+  (`nvidia/nemotron-3.5-transcribe`, com diarização, ou `nvidia/parakeet-tdt-0.6b-v3`). NIM
+  auto-hospedado exigiria GPU com ~8–16 GB de VRAM (esta máquina tem MX110 2 GB).
 - **Vosk**: 100% offline. O modelo não é baixado automaticamente fora da aba Provedor
   (`Baixar modelo Vosk pt-BR (32 MB)` → `%LOCALAPPDATA%\VozBridge\models\vosk-model-small-pt-0.3`).
   Precisão oficial do catálogo (WER, menor é melhor):
