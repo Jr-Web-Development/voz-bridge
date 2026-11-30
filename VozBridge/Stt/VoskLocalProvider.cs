@@ -52,10 +52,13 @@ public sealed class VoskLocalProvider : ISttProvider
             return false;
         }
 
-        var final = Path.Combine(path, "am", "final.mdl");
-        if (!File.Exists(final))
+        // Modelos Vosk usam dois layouts: <modelo>/am/final.mdl (clássico) ou
+        // <modelo>/final.mdl na raiz (modelos "small" como vosk-model-small-pt-0.3).
+        var classic = Path.Combine(path, "am", "final.mdl");
+        var flat = Path.Combine(path, "final.mdl");
+        if (!File.Exists(classic) && !File.Exists(flat))
         {
-            error = $"Modelo Vosk inválido (falta am/final.mdl): {path}";
+            error = $"Modelo Vosk inválido (falta am/final.mdl ou final.mdl): {path}";
             return false;
         }
 

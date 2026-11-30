@@ -28,6 +28,10 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         AppPaths.EnsureAll();
         _settings = _store.Load();
+        Diagnostics.Log.Info(
+            $"VozBridge iniciado (pid {Environment.ProcessId}, provider {_settings.ProviderId}, "
+            + $"atalho {_settings.PrimaryHotkey}). Ícone na área de notificação; se não aparecer, "
+            + "veja a seta de ícones ocultos da barra de tarefas.");
 
         // Criado na thread principal, antes de o loop de mensagens existir.
         _dispatcher = new UiDispatcher();
