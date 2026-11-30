@@ -367,6 +367,8 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
+        var reason = _inserter.LastFailure ?? "motivo desconhecido";
+        Diagnostics.Log.Info($"Inserção não feita ({reason}); texto enfileirado para '{target.Value.Title}'.");
         _queue.Enqueue(text, target.Value);
         SetState(_state);
     }

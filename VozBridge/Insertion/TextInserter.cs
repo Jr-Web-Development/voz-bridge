@@ -15,21 +15,31 @@ public sealed class TextInserter
 
     public TextInserter(UiDispatcher dispatcher) => _dispatcher = dispatcher;
 
+    /// <summary>Motivo da última falha de inserção (diagnóstico no log).</summary>
+    public string? LastFailure { get; private set; }
+
+    private bool Fail(string reason)
+    {
+        LastFailure = reason;
+        return false;
+    }
+
     public bool TryInsert(string text, IntPtr target, string pasteChord)
     {
+        LastFailure = null;
         if (string.IsNullOrEmpty(text) || target == IntPtr.Zero)
         {
-            return false;
+            return Fail("texto vazio ou alvo inválido");
         }
 
         if (!NativeMethods.IsWindow(target))
         {
-            return false;
+            return Fail("a janela de destino foi fechada");
         }
 
         if (NativeMethods.GetForegroundWindow() != target)
         {
-            return false;
+            return Fail("a janela de destino não está em foco");
         }
 
         string? previous = null;
@@ -50,19 +60,19 @@ public sealed class TextInserter
         if (!TrySetClipboard(text))
         {
             Diagnostics.Log.Error("Falha ao definir clipboard");
-            return false;
+            return Fail("o clipboard está travado por outro aplicativo");
         }
 
         // Recheca o foco imediatamente antes de colar: se mudou, o texto fica no clipboard.
         if (NativeMethods.GetForegroundWindow() != target)
         {
-            return false;
+            return Fail("o foco mudou entre copiar e colar");
         }
 
         if (!SendPasteChord(pasteChord))
         {
             Diagnostics.Log.Error("SendInput falhou ao enviar o atalho de colagem");
-            return false;
+            return Fail("SendInput recusado (janela elevada/UIPI?)");
         }
 
         if (hadPrevious && previous is not null)
