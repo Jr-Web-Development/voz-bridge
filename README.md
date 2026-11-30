@@ -68,6 +68,30 @@ Start-Process -FilePath $exe -Wait -PassThru | Select-Object ExitCode
 Ao iniciar, o app fica na bandeja com ícone **cinza** e tooltip `VozBridge — Ditado desativado`.
 Segunda instância encerra silenciosamente (mutex `VozBridge.SingleInstance`).
 
+## Instalação local (caminho normal, sem instalador)
+
+Forma direta, sem admin e sem Inno/Store — é o que o usuário final faria:
+
+```powershell
+# no Windows, a partir do repositório (ou de uma cópia com dist\ ao lado de scripts\)
+powershell -ExecutionPolicy Bypass -File scripts\install-local.ps1
+# ou, usando o bundle de arquivo único:
+powershell -ExecutionPolicy Bypass -File scripts\install-local.ps1 -SingleFile
+# opcionais: atalho na área de trabalho e início automático com o Windows
+powershell -ExecutionPolicy Bypass -File scripts\install-local.ps1 -DesktopShortcut -StartWithWindows
+```
+
+O script copia `dist\` (ou `dist-single\`) para `%LOCALAPPDATA%\VozBridge\app`, cria atalho no
+menu Iniciar (e, se pedido, na área de trabalho e em `Startup`), informa o status da assinatura e
+não toca em `%APPDATA%\VozBridge` (configuração do usuário). Abrir = menu Iniciar → **VozBridge**.
+
+Sem o script, o caminho manual é: copiar a pasta `dist\` para qualquer lugar do perfil
+(`C:\Users\<voce>\VozBridge`), executar `VozBridge.exe` e criar o atalho com
+botão direito → *Enviar para* → *Área de trabalho*.
+
+Em máquina com Smart App Control ativo, **esse caminho normal também é bloqueado** enquanto o
+executável não estiver assinado (ver “Assinatura de código e instalação”).
+
 ## Chaves de API
 
 As chaves nunca são gravadas: o app lê a variável de ambiente configurada em cada preset
@@ -341,6 +365,7 @@ VozBridge/
   Ui/                         ícone de status, formulário de configurações
 scripts/build.sh              publica dist/ (pasta) e dist-single/ (arquivo único)
 scripts/sandbox/prepare.sh    prepara teste em Windows Sandbox (sem SAC, mic + clipboard)
+scripts/install-local.ps1     copia para %LOCALAPPDATA%, cria atalhos (sem admin, sem instalador)
 scripts/sign.sh               assina os binários (osslsigncode + .pfx de CA, RFC3161)
 installer/VozBridge.iss       instalador Inno Setup 6 (atalhos, autostart, desinstalador; não compilado aqui)
 ```
