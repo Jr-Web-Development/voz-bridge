@@ -326,6 +326,12 @@ Limitações conhecidas:
   em português do Brasil. 2 frase com números 23, 47. Nomes técnicos: Herd, Yazibudit, Vebup,
   Camit."` — nomes próprios erram (o Parakeet não aceita vocabulário), pontuação e números vêm
   certos.
+  **Vocabulário (hotwords) no Parakeet — medido, não ajuda hoje:** o binding C# expõe
+  `HotwordsFile`/`HotwordsScore` e `ModelingUnit`/`BpeVocab` (confirmado por reflexão), mas exige
+  `decoding_method = modified_beam_search`. A/B com o mesmo WAV pt-BR e uma lista com
+  `Herdr/EasyBudget/webhook/commit/VozBridge/Parakeet`, scores 2, 4 e 8, com e sem `bpe`:
+  **texto idêntico** (`Erd, e Azibudit, Vebup, Camit`) e custo de RTF 0,21 → 0,26–0,48. Por isso o
+  app usa `greedy_search` sem hotwords; personalização hoje é só a aba **Correções**.
   **Requisito crítico:** o processo precisa carregar `onnxruntime.dll` **do próprio app** antes de
   criar o recognizer (`SherpaLocalProvider.PreloadOnnxRuntime`). Sem isso o Windows carrega a ORT
   1.17.1 do `System32` (componente do Windows ML) e o sherpa 2.0.3 (API 28) mata o processo com
@@ -345,6 +351,7 @@ treino. O que existe — e funciona — são dois mecanismos explícitos:
 | **Correções** (`De` → `Para`) | todos os provedores | reescreve erros recorrentes após a transcrição, palavra inteira, case-insensitive |
 | **Vocabulário** | xAI (`keyterm`) e batch (`prompt`) | enviesa o reconhecimento para nomes/jargão ANTES da transcrição |
 | Vocabulário no **Vosk local** | — | **não tem efeito**: o modelo offline ignora termos; use Correções |
+| Vocabulário no **Parakeet** | — | exposto no binding, mas **sem efeito medido** neste modelo (ver acima) |
 
 Exemplo prático: se o modelo escreve sempre “céu” quando você diz “seu” em uma frase técnica,
 cadastre `céu → seu` em Correções; se aparecem nomes próprios errados, cadastre-os no Vocabulário
