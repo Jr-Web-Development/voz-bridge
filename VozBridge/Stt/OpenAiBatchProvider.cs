@@ -273,9 +273,27 @@ public sealed class OpenAiBatchProvider : ISttProvider
             return;
         }
 
-        if (result.Status is 401 or 403)
+        if (result.Status == 401)
         {
-            Error?.Invoke(new SttError("Credencial inválida ou ausente para o serviço de transcrição (401/403).", true));
+            Error?.Invoke(new SttError(
+                "Credencial inválida ou ausente para o serviço de transcrição (401).", true));
+            return;
+        }
+
+        if (result.Status is 402 or 403)
+        {
+            // 403 do OpenRouter é limite de crédito, não chave inválida: dizer "credencial
+            // inválida" nesse caso manda o usuário reconfigurar uma chave que está correta.
+            var detail = Truncate(result.Body, 300);
+            var quota = detail.Contains("limit", StringComparison.OrdinalIgnoreCase)
+                || detail.Contains("quota", StringComparison.OrdinalIgnoreCase)
+                || detail.Contains("insufficient", StringComparison.OrdinalIgnoreCase)
+                || detail.Contains("balance", StringComparison.OrdinalIgnoreCase)
+                || detail.Contains("credit", StringComparison.OrdinalIgnoreCase);
+            var message = quota
+                ? $"Sem crédito/limite no provedor ({result.Status}). A chave está válida: {detail}"
+                : $"Provedor recusou a transcrição ({result.Status}): {detail}";
+            Error?.Invoke(new SttError(message, true));
             return;
         }
 

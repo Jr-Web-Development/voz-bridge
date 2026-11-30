@@ -167,15 +167,29 @@ public static class TestModes
                 return Fail;
             }
 
-            if (result.Status is 401 or 403)
+            if (result.Status == 401)
             {
                 if (!keySet)
                 {
-                    Line(lines, $"API alcançável, credencial ausente (HTTP {result.Status})");
+                    Line(lines, "API alcançável, credencial ausente (HTTP 401)");
                     return Skip;
                 }
 
-                Line(lines, $"FAIL: HTTP {result.Status} — credencial inválida");
+                Line(lines, "FAIL: HTTP 401 — credencial inválida");
+                return Fail;
+            }
+
+            if (result.Status is 402 or 403)
+            {
+                var detail = result.Body.Length > 300 ? result.Body[..300] : result.Body;
+                var quota = detail.Contains("limit", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("insufficient", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("balance", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("credit", StringComparison.OrdinalIgnoreCase)
+                    || detail.Contains("quota", StringComparison.OrdinalIgnoreCase);
+                Line(lines, quota
+                    ? $"FAIL: HTTP {result.Status} — chave válida, sem crédito/limite: {detail}"
+                    : $"FAIL: HTTP {result.Status} — provedor recusou: {detail}");
                 return Fail;
             }
 
