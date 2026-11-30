@@ -178,6 +178,18 @@ public sealed class TrayApplicationContext : ApplicationContext
             return;
         }
 
+        // Relê do disco antes de abrir: edições externas (ou estado em memória antigo) não podem
+        // ser sobrescritas quando o usuário salva pela tela.
+        try
+        {
+            _settings = _store.Load();
+            _controller.ApplySettings(_settings);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao reler settings.json ao abrir Configurações", ex);
+        }
+
         using var form = new Ui.SettingsForm(_settings, TestHotkeyForForm);
         if (form.ShowDialog() != DialogResult.OK)
         {
