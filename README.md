@@ -248,6 +248,12 @@ Limitações conhecidas:
   | `vosk-model-small-pt-0.3` (padrão) | 31 MB | 68,92 | 32,60 | Apache 2.0 |
   | `vosk-model-pt-fb-v0.1.1-20220516_2113` | 1,6 GB | 54,34 | 27,70 | GPLv3 (FalaBrazil) |
 
+  **Modelo grande: exige remover `rescore/`.** O pacote `vosk-model-pt-fb-v0.1.1-20220516_2113`
+  traz um grafo CARPA (`rescore/G.carpa` + `G.fst`) que faz o nativo do Vosk **crashar** com
+  access violation (`0xC0000005`) no Windows — testado com as nativas 0.3.38 e 0.3.45. Renomeie
+  `rescore` para `rescore.disabled` dentro da pasta do modelo: sem ele o modelo carrega e
+  transcreve normalmente (perde-se o rescoring, não o reconhecimento).
+
   Não existe modelo de pontuação/recasepunc para português no ecossistema Vosk (só en/ru/de):
   o texto sai **sem pontuação e sem maiúsculas** — isso não é defeito do app, é limite do modelo.
   O `Model` é mantido em cache por caminho (carregado no primeiro F9 e liberado ao sair); sem
