@@ -546,11 +546,12 @@ public sealed class SettingsForm : Form
                 _model.Items.Add(id);
             }
 
-            if (speech.Count > 0 &&
-                (string.IsNullOrWhiteSpace(_model.Text) ||
-                 !ids.Contains(_model.Text, StringComparer.OrdinalIgnoreCase)))
+            // Nunca sobrescrever um modelo já configurado: catálogos (ex.: OpenRouter) não listam
+            // os modelos de transcrição, e trocar pelo primeiro id quebraria o F9. Só preenche
+            // quando o campo está vazio.
+            if (string.IsNullOrWhiteSpace(_model.Text))
             {
-                _model.Text = speech[0];
+                _model.Text = ordered[0];
             }
 
             _modelStatus.Text = speech.Count > 0
