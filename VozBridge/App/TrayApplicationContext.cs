@@ -374,6 +374,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
 
         VozBridge.Stt.VoskModelCache.Unload();
+        VozBridge.Stt.SherpaRecognizerCache.Unload();
         _dispatcher.Dispose();
         _tray.Dispose();
         _menu.Dispose();

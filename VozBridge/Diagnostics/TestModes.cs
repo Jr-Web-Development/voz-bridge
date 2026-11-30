@@ -270,7 +270,15 @@ public static class TestModes
                 return Fail;
             }
 
-            Line(lines, $"modelo carregado em {sw.Elapsed.TotalSeconds:0.0}s");
+            Line(lines, $"modelo carregado em {sw.Elapsed.TotalSeconds:0.0}s (frio)");
+
+            // Segunda carga na mesma sessão: prova que o cache evita pagar 8 s por ditado.
+            await using var second = new SherpaLocalProvider(config, 600, 350);
+            var sw2 = System.Diagnostics.Stopwatch.StartNew();
+            await second.StartAsync(timeout.Token);
+            sw2.Stop();
+            Line(lines, $"segunda carga em {sw2.Elapsed.TotalSeconds:0.00}s (deve ser ~0 = cache)");
+            await second.StopAsync(CancellationToken.None);
             var frame = WavEncoder.Silence(500);
             for (var i = 0; i < 5; i++)
             {
@@ -278,6 +286,7 @@ public static class TestModes
             }
 
             await provider.StopAsync(CancellationToken.None);
+            SherpaRecognizerCache.Unload();
             Line(lines, "PASS: Parakeet carregado e áudio de teste processado");
             return Pass;
         }, lines);

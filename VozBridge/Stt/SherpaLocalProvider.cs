@@ -12,10 +12,10 @@ namespace VozBridge.Stt;
 /// </summary>
 public sealed class SherpaLocalProvider : ISttProvider
 {
-    private const string EncoderFile = "parakeet-enc.onnx";
-    private const string DecoderFile = "parakeet-dec.onnx";
-    private const string JoinerFile = "parakeet-join.onnx";
-    private const string TokensFile = "parakeet-tokens.txt";
+    internal const string EncoderFile = "parakeet-enc.onnx";
+    internal const string DecoderFile = "parakeet-dec.onnx";
+    internal const string JoinerFile = "parakeet-join.onnx";
+    internal const string TokensFile = "parakeet-tokens.txt";
 
     private const int MaxUtteranceMs = 60_000;
     private const int PrerollMs = 300;
@@ -119,21 +119,15 @@ public sealed class SherpaLocalProvider : ISttProvider
 
         try
         {
-            var config = new OfflineRecognizerConfig();
-            config.FeatConfig.SampleRate = MicrophoneCapture.SampleRate;
-            config.FeatConfig.FeatureDim = 80;
-            config.ModelConfig.Transducer.Encoder = Path.Combine(path, EncoderFile);
-            config.ModelConfig.Transducer.Decoder = Path.Combine(path, DecoderFile);
-            config.ModelConfig.Transducer.Joiner = Path.Combine(path, JoinerFile);
-            config.ModelConfig.Tokens = Path.Combine(path, TokensFile);
-            config.ModelConfig.NumThreads = Math.Max(2, Environment.ProcessorCount - 1);
-            config.ModelConfig.Provider = "cpu";
-            config.DecodingMethod = "greedy_search";
-            _recognizer = new OfflineRecognizer(config);
+            var threads = Math.Max(2, Environment.ProcessorCount - 1);
+            // Cache: cada F9 cria um provider novo, e recarregar 640 MB custaria ~8 s por ditado.
+            _recognizer = SherpaRecognizerCache.Get(path, threads, out var cacheHit);
+            Diagnostics.Log.Info(cacheHit
+                ? "Parakeet reaproveitado do cache."
+                : "Parakeet carregado do disco.");
         }
         catch (Exception ex)
         {
-            _recognizer?.Dispose();
             _recognizer = null;
             throw new SttConnectionException($"Falha ao carregar o Parakeet: {ex.Message}", inner: ex);
         }
@@ -274,10 +268,14 @@ public sealed class SherpaLocalProvider : ISttProvider
 
     private static string Decode(OfflineRecognizer recognizer, float[] samples)
     {
-        using var stream = recognizer.CreateStream();
-        stream.AcceptWaveform(MicrophoneCapture.SampleRate, samples);
-        recognizer.Decode(stream);
-        return stream.Result.Text?.Trim() ?? "";
+        // Recognizer compartilhado pelo cache: um decode por vez.
+        lock (SherpaRecognizerCache.DecodeLock)
+        {
+            using var stream = recognizer.CreateStream();
+            stream.AcceptWaveform(MicrophoneCapture.SampleRate, samples);
+            recognizer.Decode(stream);
+            return stream.Result.Text?.Trim() ?? "";
+        }
     }
 
     public async Task StopAsync(CancellationToken ct)
@@ -315,7 +313,7 @@ public sealed class SherpaLocalProvider : ISttProvider
             }
         }
 
-        _recognizer?.Dispose();
+        // Recognizer pertence ao cache: não descartar aqui.
         _recognizer = null;
         _worker = null;
 
