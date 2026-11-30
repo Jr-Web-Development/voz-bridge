@@ -1,4 +1,4 @@
-# Instala o VozBridge no perfil do usuário, sem instalador e sem admin.
+﻿# Instala o VozBridge no perfil do usuário, sem instalador e sem admin.
 #
 # Uso (no Windows, de dentro da pasta do repositório ou de onde o dist foi copiado):
 #   powershell -ExecutionPolicy Bypass -File scripts\install-local.ps1

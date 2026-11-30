@@ -1,4 +1,4 @@
-; Instalador do VozBridge (Inno Setup 6+).
+﻿; Instalador do VozBridge (Inno Setup 6+).
 ;
 ; Compilar:  iscc installer\VozBridge.iss
 ; Saída:     installer\Output\VozBridge-Setup-<versao>.exe
