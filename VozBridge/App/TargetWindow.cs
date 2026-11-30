@@ -5,6 +5,18 @@ namespace VozBridge.App;
 /// <summary>Janela que estava em foco no início do ditado — destino único da inserção.</summary>
 public readonly record struct TargetWindow(IntPtr Hwnd, uint Pid, string Title)
 {
+    /// <summary>Janelas do shell que nunca são destino válido de colagem.</summary>
+    private static readonly string[] ShellClasses =
+    {
+        "NotifyIconOverflowWindow", // flyout dos ícones ocultos da bandeja
+        "TopLevelWindowForOverflowXamlIsland",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Progman",
+        "WorkerW",
+        "Windows.UI.Core.CoreWindow",
+    };
+
     public static bool TryCapture(out TargetWindow target, out string? error)
     {
         target = default;
@@ -21,6 +33,16 @@ public readonly record struct TargetWindow(IntPtr Hwnd, uint Pid, string Title)
         if (pid == (uint)Environment.ProcessId)
         {
             error = "Foque a janela de destino antes de ativar o ditado.";
+            return false;
+        }
+
+        var windowClass = NativeMethods.WindowClass(hwnd);
+        if (ShellClasses.Contains(windowClass, StringComparer.OrdinalIgnoreCase))
+        {
+            // Acontece quando o F9 é apertado com o flyout da bandeja em foco: o texto iria
+            // para uma janela do próprio shell e nunca apareceria no campo desejado.
+            error = "A janela em foco é a barra de tarefas / área de notificação. "
+                + "Clique na janela de destino antes de ativar o ditado.";
             return false;
         }
 

@@ -47,6 +47,9 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool IsWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int GetClassNameW(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
@@ -83,6 +86,18 @@ internal static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool AllocConsole();
+
+    public static string WindowClass(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero)
+        {
+            return "";
+        }
+
+        var sb = new System.Text.StringBuilder(256);
+        var len = GetClassNameW(hWnd, sb, sb.Capacity);
+        return len > 0 ? sb.ToString() : "";
+    }
 
     public static string WindowTitle(IntPtr hWnd)
     {
