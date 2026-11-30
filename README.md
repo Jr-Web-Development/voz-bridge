@@ -314,6 +314,22 @@ Limitações conhecidas:
 - Junção de blocos: quando dois textos seguidos vão para a mesma janela, o app insere um espaço
   se o anterior não terminar em espaço/quebra e o novo não começar em espaço ou pontuação.
 
+### Modelos alternativos offline (medidos)
+
+- **NVIDIA Parakeet TDT 0.6B v3** (`nvidia/parakeet-tdt-0.6b-v3`): CC-BY-4.0, 25 idiomas **incluindo
+  pt**, com **pontuação e maiúsculas** automáticas; existe conversão ONNX int8 de ~640 MB para
+  sherpa-onnx (sem Python). **Porém, medido nesta máquina (Windows build 26300):** o
+  `sherpa-onnx 2.0.3` para win-x64 foi compilado contra ONNX Runtime 1.28 (API 28), enquanto o
+  `C:\Windows\System32\onnxruntime.dll` desta build é **1.17.1** (componente do Windows ML) e é
+  carregado mesmo com a cópia local do app ao lado do executável — resultado:
+  `The requested API version [28] is not available, only API versions [1, 17]`. Ou seja: essa
+  integração exige uma build do sherpa-onnx compatível com ORT 1.17 (mais antiga) ou uma máquina
+  sem esse componente — não é plug-and-play aqui.
+- **whisper.cpp**: não usa ONNX Runtime (sem esse conflito), mas neste i7-8565U o modelo `small`
+  fica na ordem de 1–2× o tempo real e `medium`/`large` são inviáveis; a MX110 (2 GB, 256 CUDA
+  cores) não muda isso o suficiente. A via CLI exige WAV em disco, o que conflita com o requisito
+  de não gravar áudio — a integração teria de ser por P/Invoke com PCM em memória.
+
 ### O app aprende o meu jeito de falar?
 
 **Não aprende acusticamente.** Nenhum modelo é treinado ou ajustado: o Vosk local é estático (não
