@@ -33,6 +33,7 @@ public sealed class SettingsForm : Form
 
     private bool _capturingHotkey;
     private bool _loadingProvider;
+    private string? _loadedProviderId;
     private bool _downloadingModel;
 
     public SettingsForm(AppSettings settings, Func<string, (bool Ok, string? Error)> testHotkey)
@@ -338,10 +339,11 @@ public sealed class SettingsForm : Form
             return;
         }
 
-        var selected = SelectedProviderId();
-        if (!string.IsNullOrEmpty(selected))
+        // Grava no provedor DONO dos valores atuais dos campos (o anterior), nunca no recém
+        // selecionado: persistir no novo apagava a configuração dele com campos ainda vazios.
+        if (_loadedProviderId is not null && _loadedProviderId != item.Preset.Id)
         {
-            PersistProviderFields(selected);
+            PersistProviderFields(_loadedProviderId);
         }
 
         var config = _working.ProviderOrDefault(item.Preset.Id);
@@ -360,6 +362,7 @@ public sealed class SettingsForm : Form
             ? "O modelo é baixado uma vez e usado offline."
             : "";
         _loadingProvider = false;
+        _loadedProviderId = item.Preset.Id;
     }
 
     private string SelectedProviderId() =>
@@ -373,7 +376,11 @@ public sealed class SettingsForm : Form
         config.KeyEnv = _keyEnv.Text.Trim();
         config.Language = _language.Text.Trim();
         config.SendPrompt = _sendPrompt.Checked;
-        config.ModelPath = _voskPath.Text.Trim();
+        if (ProviderPresets.TransportOf(providerId) == SttTransport.VoskLocal)
+        {
+            // Caminho do modelo só existe para o Vosk; não contaminar os outros presets.
+            config.ModelPath = _voskPath.Text.Trim();
+        }
     }
 
     private void OnAddTerm(object? sender, EventArgs e)
@@ -462,7 +469,7 @@ public sealed class SettingsForm : Form
             return;
         }
 
-        var providerId = SelectedProviderId();
+        var providerId = _loadedProviderId ?? SelectedProviderId();
         PersistProviderFields(providerId);
         var config = _working.ProviderOrDefault(providerId);
         var transport = ProviderPresets.TransportOf(providerId);
