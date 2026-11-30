@@ -218,17 +218,38 @@ Limitações conhecidas:
   `prompt`); emite prompt com o vocabulário. Modelos de transcrição confirmados na API
   (`/api/v1/models/{id}/endpoints`, `modality = audio->transcription`):
 
-  | Modelo | Nome |
-  |---|---|
-  | `x-ai/grok-stt-2.0` | SpaceXSI: Grok STT 2.0 (padrão do preset) |
-  | `x-ai/grok-stt-1.0` | SpaceXSI: Grok STT 1.0 |
-  | `openai/gpt-transcribe` | OpenAI: GPT Transcribe |
-  | `openai/gpt-4o-transcribe` | OpenAI: GPT-4o Transcribe |
-  | `openai/gpt-4o-mini-transcribe` | OpenAI: GPT-4o Mini Transcribe |
-  | `openai/whisper-1` / `openai/whisper-large-v3` | OpenAI Whisper |
-  | `nvidia/nemotron-3.5-transcribe` | NVIDIA: Nemotron 3.5 Transcribe |
-  | `deepgram/nova-3` | Deepgram: Nova-3 |
-  | `google/chirp-3` | Google: Chirp 3 |
+  Lista completa do catálogo de transcrição (`GET /api/v1/models?output_modalities=transcription`
+  devolve exatamente estes 30; há também um botão `Listar…` no app que usa esse filtro):
+
+  | Modelo | Provedor | `pricing.prompt` (US$/s) |
+  |---|---|---|
+  | `x-ai/grok-stt-2.0` (padrão do preset) | xAI | 0,0000278 |
+  | `x-ai/grok-stt-1.0` | xAI | — |
+  | `openai/gpt-transcribe` | OpenAI | 0,000075 |
+  | `openai/gpt-4o-transcribe` | OpenAI | 0,0000025 |
+  | `openai/gpt-4o-mini-transcribe` | OpenAI | 0,00000125 |
+  | `openai/whisper-1` | OpenAI | 0,0001 |
+  | `openai/whisper-large-v3` | DeepInfra | 0,0000075 |
+  | `openai/whisper-large-v3-turbo` | — | 0,00000333 |
+  | `nvidia/nemotron-3.5-transcribe` | Morph/PrimeIntellect | 0,0000167 |
+  | `nvidia/nemotron-3.5-asr-streaming-multilingual-0.6b` | NVIDIA | 0,000003325 |
+  | `nvidia/parakeet-tdt-0.6b-v3` | NVIDIA | 0,0000167 |
+  | `moondream/parakeet-ultra` | Moondream | 0,0000167 |
+  | `deepgram/nova-3` | Deepgram | 0,0000717 |
+  | `assemblyai/universal-3-5-pro` / `3-6-pro` | AssemblyAI | 0,0000833 |
+  | `elevenlabs/scribe-v2` / `scribe-v2-medical` | ElevenLabs | 0,0000611 |
+  | `google/chirp-3` | Google | 0,0002667 |
+  | `google/gemini-3.5-transcribe` | Google | 0,000002 |
+  | `mistralai/voxtral-mini-transcribe` / `-3-0` | Mistral | 0,00005 / 0,0000583 |
+  | `mistralai/voxtral-small-transcribe-3-0` | Mistral | 0,0000667 |
+  | `mistralai/voxtral-mini-3b-2507` / `small-24b-2507-stt` | Mistral | 0,0000167 / 0,00005 |
+  | `qwen/qwen3-asr-0.6b` / `1.7b` | Qwen | 0,00000333 / 0,0000075 |
+  | `meta/muse-voice-transcribe-1.0` | Meta | 0,00005 |
+  | `fish-audio/transcribe-1` / `-1-pro` | Fish Audio | 0,0001 |
+  | `microsoft/mai-transcribe-1.5` / `2` | Microsoft AI | 0,36 / 0,1 (unidade diferente — confira) |
+
+  Para referência: `0,0001/s` = US$ 0,006/min = US$ 0,36/h (preço do Whisper-1). Modelos com
+  `supports_diarization` (Deepgram Nova-3, NVIDIA Nemotron 3.5) marcam quem falou.
 
   Atenção: `GET /api/v1/models` (432+ modelos) **não** lista esses modelos de transcrição — o
   botão `Listar…` avisa isso e nunca sobrescreve o modelo já configurado. Os 52 modelos com

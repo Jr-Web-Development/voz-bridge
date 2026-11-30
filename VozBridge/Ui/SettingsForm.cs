@@ -516,29 +516,49 @@ public sealed class SettingsForm : Form
                     new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             }
 
-            var url = $"{baseUrl.TrimEnd('/')}/models";
+            // O catálogo oficial aceita filtro por modalidade: devolve exatamente os modelos de
+            // transcrição (30 no OpenRouter). Sem o filtro, /models lista 469 LLMs e nenhum STT.
+            var url = $"{baseUrl.TrimEnd('/')}/models?output_modalities=transcription";
             var response = await http.GetAsync(url);
             var body = await response.Content.ReadAsStringAsync();
+            if (response.IsSuccessStatusCode)
+            {
+                var filtered = ParseModelIds(body);
+                if (filtered.Count == 0)
+                {
+                    // provedor sem suporte ao filtro: cai no catálogo completo
+                    response.Dispose();
+                    url = $"{baseUrl.TrimEnd('/')}/models";
+                    response = await http.GetAsync(url);
+                    body = await response.Content.ReadAsStringAsync();
+                }
+                else
+                {
+                    response.Dispose();
+                    var ordered = filtered.Distinct().OrderBy(i => i).ToList();
+                    _model.Items.Clear();
+                    foreach (var id in ordered)
+                    {
+                        _model.Items.Add(id);
+                    }
+
+                    if (string.IsNullOrWhiteSpace(_model.Text))
+                    {
+                        _model.Text = ordered[0];
+                    }
+
+                    _modelStatus.Text = $"{ordered.Count} modelo(s) de transcrição listados pelo "
+                        + "provedor. Escolha na lista ou digite outro nome.";
+                    return;
+                }
+            }
             if (!response.IsSuccessStatusCode)
             {
                 _modelStatus.Text = $"{(int)response.StatusCode} ao listar: {Truncate(body, 160)}";
                 return;
             }
 
-            using var doc = System.Text.Json.JsonDocument.Parse(body);
-            var ids = new List<string>();
-            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                doc.RootElement.TryGetProperty("data", out var data) &&
-                data.ValueKind == System.Text.Json.JsonValueKind.Array)
-            {
-                foreach (var item in data.EnumerateArray())
-                {
-                    if (item.TryGetProperty("id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String)
-                    {
-                        ids.Add(id.GetString() ?? "");
-                    }
-                }
-            }
+            var ids = ParseModelIds(body);
 
             ids = ids.Where(i => i.Length > 0).Distinct().OrderBy(i => i).ToList();
             if (ids.Count == 0)
@@ -584,6 +604,34 @@ public sealed class SettingsForm : Form
         {
             _listModels.Enabled = true;
         }
+    }
+
+    private static List<string> ParseModelIds(string body)
+    {
+        var ids = new List<string>();
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("data", out var data) &&
+                data.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var item in data.EnumerateArray())
+                {
+                    if (item.TryGetProperty("id", out var id) &&
+                        id.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        ids.Add(id.GetString() ?? "");
+                    }
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            Diagnostics.Log.Error("Resposta de catálogo inválida", ex);
+        }
+
+        return ids.Where(i => i.Length > 0).ToList();
     }
 
     private static bool IsSpeechModel(string id) =>
