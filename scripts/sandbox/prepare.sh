@@ -59,6 +59,11 @@ TESTE DO VOZBRIDGE NO WINDOWS SANDBOX
    O texto deve aparecer no Notepad, em uma única linha.
 4) F9 de novo desliga. Ctrl+Shift+F9 interrompe na hora.
 5) Menu da bandeja -> "Testar microfone (3 s)" para ver frames/pico.
+   ATENCAO: dentro de VM/RDP o dispositivo de entrada pode nao ser enumerado pelo MME.
+   O app cai automaticamente para WASAPI. Se --test-mic disser "nenhum frame" ou
+   "não foi possível abrir", isso e limite da sessao remota, NAO do VozBridge:
+   nesse caso valide no Sandbox colagem, bandeja, estados e --test-paste, e teste o
+   microfone no host depois (ou em outro PC Windows sem SAC).
 6) Para testar provedor: menu -> Configurações -> Provedor. A chave vem da variável de
    ambiente do Sandbox (ele não herda as do host): defina antes de F9 num cmd do Sandbox, ex.:
        set OPENROUTER_API_KEY=...

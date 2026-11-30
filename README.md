@@ -292,6 +292,7 @@ Marca-da-Web não muda nada (o arquivo só tem o stream `:$DATA`). Consequência
 | `--test-connection --provider openrouter` | formato multipart corrigido e revalidado; resposta final 403 por limite da própria chave (`$0.00 de $0.00`) |
 | `--test-connection --provider nvidia` | HTTP 403 “Authorization failed” (o mesmo com `curl`; credencial/endpoint, não o app) |
 | `--test-mic`, `--test-paste`, Vosk, smoke da bandeja/F9/Herdr | **bloqueado**: exigem executar o binário no Windows |
+| Fallback WASAPI do microfone | **só compilação**: caminho usado quando o MME não enumera; não executado aqui |
 
 Para validar os itens bloqueados sem comprar certificado, use o **Windows Sandbox** (imagem limpa,
 sem Smart App Control), com microfone redirecionado e clipboard compartilhado:
@@ -307,7 +308,12 @@ dism /online /enable-feature /featurename:Containers-DisposableClientVM /all /no
 ```
 
 Depois abra `%TEMP%\VozBridge-sandbox\vozbridge.wsb`: o app sobe na bandeja dentro do Sandbox,
-abra o Notepad e teste F9/fala/colagem. O Sandbox é descartável (configuração e logs não voltam
+abra o Notepad e teste F9/fala/colagem.
+
+No Sandbox/RDP o microfone pode não ser enumerado (MME costuma ficar sem dispositivo; o app cai
+para WASAPI automaticamente e `--test-mic` mostra o inventário e o backend usado). Se a captura
+não abrir ali, é limite da sessão remota: valide colagem/bandeja/estados com `--test-paste` e
+teste o microfone no host ou em outro PC. O Sandbox é descartável (configuração e logs não voltam
 ao host) e as chaves de API não são herdadas — defina-as num `cmd` de dentro do Sandbox.
 Alternativa equivalente: rodar `dist/` numa máquina Windows sem SAC, ou assinar com certificado de
 CA com reputação reconhecida (autoassinado não resolve).
@@ -327,7 +333,7 @@ VozBridge/
   Assets/VozBridge.ico        ícone do executável (16–256 px, gerado a partir do logo)
   Program.cs                  entrada: modos de teste, mutex, Application.Run
   App/                        estado do ditado, alvo, fila, bandeja, dispatcher de UI
-  Audio/MicrophoneCapture.cs  NAudio WaveInEvent 16 kHz/16-bit/mono
+  Audio/MicrophoneCapture.cs  MME (WaveInEvent) 16 kHz/16-bit/mono com fallback WASAPI
   Config/                     settings.json, presets, normalização de texto
   Input/                      P/Invoke, atalhos globais, watcher de foreground
   Insertion/                  clipboard + Ctrl+V, fila de pendentes

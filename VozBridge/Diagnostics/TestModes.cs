@@ -249,9 +249,14 @@ public static class TestModes
         catch (MicrophoneUnavailableException ex)
         {
             Line(lines, $"FAIL: {ex.Message}");
+            Line(lines, "Dica: em sessão RDP/Windows Sandbox ou com microfone desabilitado, o "
+                + "dispositivo de entrada pode não existir; verifique Windows → Privacidade → "
+                + "Microfone e o dispositivo padrão de gravação.");
             return Fail;
         }
 
+        Line(lines, "dispositivos: " + MicrophoneCapture.DescribeDevices());
+        Line(lines, $"backend: {mic.Source}");
         Line(lines, "Capturando 3 s do microfone padrão…");
 
         var deadline = DateTime.UtcNow.AddSeconds(3);
@@ -294,7 +299,8 @@ public static class TestModes
 
         if (observed == 0)
         {
-            Line(lines, "FAIL: nenhum frame recebido.");
+            Line(lines, $"FAIL: dispositivo aberto ({mic.Source}) mas nenhum frame recebido "
+                + "(driver/formato aceito mas sem dados; teste no host, não em sessão remota).");
             return Fail;
         }
 
