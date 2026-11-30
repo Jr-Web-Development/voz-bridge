@@ -293,8 +293,24 @@ Marca-da-Web não muda nada (o arquivo só tem o stream `:$DATA`). Consequência
 | `--test-connection --provider nvidia` | HTTP 403 “Authorization failed” (o mesmo com `curl`; credencial/endpoint, não o app) |
 | `--test-mic`, `--test-paste`, Vosk, smoke da bandeja/F9/Herdr | **bloqueado**: exigem executar o binário no Windows |
 
-Para validar os itens bloqueados, rode em uma máquina sem SAC ou assine o executável com um
-certificado de assinatura de código com reputação reconhecida (o SAC não aceita autoassinado).
+Para validar os itens bloqueados sem comprar certificado, use o **Windows Sandbox** (imagem limpa,
+sem Smart App Control), com microfone redirecionado e clipboard compartilhado:
+
+```bash
+bash scripts/sandbox/prepare.sh     # copia o app para %TEMP%\VozBridge-sandbox e gera vozbridge.wsb
+```
+
+Pré-requisito (uma vez, PowerShell **como administrador**; recurso reversível):
+
+```powershell
+dism /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart
+```
+
+Depois abra `%TEMP%\VozBridge-sandbox\vozbridge.wsb`: o app sobe na bandeja dentro do Sandbox,
+abra o Notepad e teste F9/fala/colagem. O Sandbox é descartável (configuração e logs não voltam
+ao host) e as chaves de API não são herdadas — defina-as num `cmd` de dentro do Sandbox.
+Alternativa equivalente: rodar `dist/` numa máquina Windows sem SAC, ou assinar com certificado de
+CA com reputação reconhecida (autoassinado não resolve).
 
 ## Privacidade
 
@@ -318,6 +334,7 @@ VozBridge/
   Stt/                        xAI streaming, batch OpenAI-compatível, Vosk local, WAV em memória
   Ui/                         ícone de status, formulário de configurações
 scripts/build.sh              publica dist/ (pasta) e dist-single/ (arquivo único)
+scripts/sandbox/prepare.sh    prepara teste em Windows Sandbox (sem SAC, mic + clipboard)
 scripts/sign.sh               assina os binários (osslsigncode + .pfx de CA, RFC3161)
 installer/VozBridge.iss       instalador Inno Setup 6 (atalhos, autostart, desinstalador; não compilado aqui)
 ```
