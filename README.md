@@ -219,9 +219,13 @@ Limitações conhecidas:
   (`/api/v1/models/{id}/endpoints`, `modality = audio->transcription`):
 
   Lista completa do catálogo de transcrição (`GET /api/v1/models?output_modalities=transcription`
-  devolve exatamente estes 30; há também um botão `Listar…` no app que usa esse filtro):
+  devolve exatamente estes 30 ids, e **todos os 30 foram aceitos pela rota real**
+  `/audio/transcriptions` — id inválido responde 400 “does not exist”, id válido responde 403/402 de
+  crédito). O botão `Listar…` usa esse filtro, mas só quando ele de fato reduz o catálogo: há
+  provedores que **ignoram** o parâmetro e devolvem tudo com 200 (OpenCode: 110 com e sem filtro) —
+  nesse caso o app cai para a heurística de nome e não oferece LLM de chat como STT.
 
-  | Modelo | Provedor | `pricing.prompt` (US$/s) |
+  | Modelo | Provedor | `pricing.prompt` (bruto) |
   |---|---|---|
   | `x-ai/grok-stt-2.0` (padrão do preset) | xAI | 0,0000278 |
   | `x-ai/grok-stt-1.0` | xAI | — |
@@ -248,8 +252,15 @@ Limitações conhecidas:
   | `fish-audio/transcribe-1` / `-1-pro` | Fish Audio | 0,0001 |
   | `microsoft/mai-transcribe-1.5` / `2` | Microsoft AI | 0,36 / 0,1 (unidade diferente — confira) |
 
-  Para referência: `0,0001/s` = US$ 0,006/min = US$ 0,36/h (preço do Whisper-1). Modelos com
-  `supports_diarization` (Deepgram Nova-3, NVIDIA Nemotron 3.5) marcam quem falou.
+  Sobre preço: o payload do OpenRouter só traz `pricing.prompt`, sem informar quantos tokens de
+  áudio existem por segundo. Onde o valor confere com a tabela pública do provedor, a unidade é
+  **US$ por segundo de áudio** (`whisper-1` = 0,0001/s = US$ 0,006/min; `deepgram/nova-3` =
+  0,0000717/s = US$ 0,0043/min; `google/chirp-3` = 0,0002667/s = US$ 0,016/min). Nos demais
+  (ex.: `openai/gpt-4o-transcribe` = 0,0000025) a unidade **não foi validada aqui** — o número não
+  bate com o preço público por minuto, então trate como “unidade do provedor” e confira na página
+  do modelo antes de estimar custo. Nenhum preço foi testado com tráfego real: a chave usada está
+  com limite zero. Modelos com `supports_diarization` (Deepgram Nova-3, NVIDIA Nemotron 3.5)
+  marcam quem falou.
 
   Atenção: `GET /api/v1/models` (432+ modelos) **não** lista esses modelos de transcrição — o
   botão `Listar…` avisa isso e nunca sobrescreve o modelo já configurado. Os 52 modelos com

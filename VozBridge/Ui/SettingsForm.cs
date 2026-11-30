@@ -516,68 +516,54 @@ public sealed class SettingsForm : Form
                     new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
             }
 
-            // O catálogo oficial aceita filtro por modalidade: devolve exatamente os modelos de
-            // transcrição (30 no OpenRouter). Sem o filtro, /models lista 469 LLMs e nenhum STT.
-            var url = $"{baseUrl.TrimEnd('/')}/models?output_modalities=transcription";
-            var response = await http.GetAsync(url);
-            var body = await response.Content.ReadAsStringAsync();
-            if (response.IsSuccessStatusCode)
+            var root = baseUrl.TrimEnd('/');
+
+            async Task<(bool Ok, int Status, List<string> Ids, string Body)> Fetch(string url)
             {
-                var filtered = ParseModelIds(body);
-                if (filtered.Count == 0)
-                {
-                    // provedor sem suporte ao filtro: cai no catálogo completo
-                    response.Dispose();
-                    url = $"{baseUrl.TrimEnd('/')}/models";
-                    response = await http.GetAsync(url);
-                    body = await response.Content.ReadAsStringAsync();
-                }
-                else
-                {
-                    response.Dispose();
-                    var ordered = filtered.Distinct().OrderBy(i => i).ToList();
-                    _model.Items.Clear();
-                    foreach (var id in ordered)
-                    {
-                        _model.Items.Add(id);
-                    }
-
-                    if (string.IsNullOrWhiteSpace(_model.Text))
-                    {
-                        _model.Text = ordered[0];
-                    }
-
-                    _modelStatus.Text = $"{ordered.Count} modelo(s) de transcrição listados pelo "
-                        + "provedor. Escolha na lista ou digite outro nome.";
-                    return;
-                }
+                using var response = await http.GetAsync(url);
+                var body = await response.Content.ReadAsStringAsync();
+                return (response.IsSuccessStatusCode, (int)response.StatusCode, ParseModelIds(body), body);
             }
-            if (!response.IsSuccessStatusCode)
+
+            // O catálogo do OpenRouter aceita ?output_modalities=transcription (468 -> 30). Mas há
+            // provedores que IGNORAM o parâmetro e devolvem o catálogo inteiro com 200 (OpenCode:
+            // 110 com e sem filtro); nesse caso usar a lista filtrada ofereceria LLMs de chat como
+            // se fossem STT. Só aceitamos o filtro quando ele de fato reduz o catálogo.
+            var full = await Fetch($"{root}/models");
+            if (!full.Ok)
             {
-                _modelStatus.Text = $"{(int)response.StatusCode} ao listar: {Truncate(body, 160)}";
+                _modelStatus.Text = $"{full.Status} ao listar: {Truncate(full.Body, 160)}";
                 return;
             }
 
-            var ids = ParseModelIds(body);
+            var filtered = await Fetch($"{root}/models?output_modalities=transcription");
+            var filterHonored = filtered.Ok
+                && filtered.Ids.Count > 0
+                && filtered.Ids.Count < full.Ids.Count;
 
-            ids = ids.Where(i => i.Length > 0).Distinct().OrderBy(i => i).ToList();
+            var ids = (filterHonored ? filtered.Ids : full.Ids)
+                .Where(i => i.Length > 0)
+                .Distinct()
+                .OrderBy(i => i)
+                .ToList();
+
             if (ids.Count == 0)
             {
                 _modelStatus.Text = "O provedor não retornou modelos; digite o nome manualmente.";
                 return;
             }
 
-            // Modelos de fala primeiro: catálogos como o do OpenRouter NÃO listam os modelos de
-            // transcrição, então o nome do preset continua sendo o caminho normal.
-            // Só modelos de fala entram na lista: um id de chat aqui quebraria a rota
-            // /audio/transcriptions (400 "does not exist").
-            var speech = ids.Where(IsSpeechModel).ToList();
+            // Sem filtro honrado, só entram ids com cara de transcrição: um LLM de chat aqui
+            // quebraria a rota /audio/transcriptions (400 "does not exist").
+            var speech = filterHonored ? ids : ids.Where(IsSpeechModel).ToList();
             _model.Items.Clear();
 
             if (speech.Count == 0)
             {
-                _modelStatus.Text = $"{ids.Count} modelo(s) no catálogo, nenhum de transcrição — "
-                    + "mantenha o modelo do preset (ex.: x-ai/grok-stt-2.0).";
+                _modelStatus.Text = filterHonored
+                    ? "O provedor não listou modelos de transcrição — mantenha o modelo do preset."
+                    : $"{ids.Count} modelo(s) no catálogo, nenhum de transcrição reconhecível e o "
+                      + "provedor ignora o filtro de modalidade — mantenha o modelo do preset.";
                 return;
             }
 
@@ -592,8 +578,11 @@ public sealed class SettingsForm : Form
                 _model.Text = speech[0];
             }
 
-            _modelStatus.Text = $"{speech.Count} modelo(s) de transcrição (entre {ids.Count} do "
-                + "catálogo). Escolha na lista ou digite outro nome.";
+            _modelStatus.Text = filterHonored
+                ? $"{speech.Count} modelo(s) de transcrição listados pelo provedor. Escolha na lista "
+                  + "ou digite outro nome."
+                : $"{speech.Count} modelo(s) de transcrição por nome, entre {ids.Count} do catálogo "
+                  + "(o provedor ignora o filtro de modalidade).";
         }
         catch (Exception ex)
         {
