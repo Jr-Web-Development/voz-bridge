@@ -207,10 +207,13 @@ Limitações conhecidas:
   vocabulário (máx. 100 termos, 50 caracteres cada). Emite texto só quando
   `is_final && speech_final`; `is_final` sem `speech_final` é ignorado para não duplicar.
   Queda de conexão: backoff 1, 2, 5, 10, 30 s, sem reenviar áudio antigo; 401/403 é fatal.
-- **OpenCode Zen**: o plano GO só tem `chat`, `decision` e `embedding`; a rota
-  `/inference/openai/v1/audio/transcriptions` existe (401 sem chave) mas o formato multipart não
-  foi confirmado com credencial. Preset **experimental** — se responder 404/400, use `openrouter`
-  ou `xai`. Cobrança por minuto quando aplicável.
+- **OpenCode Zen**: rota de transcrição confirmada com credencial real:
+  `POST https://opencode.ai/inference/openai/v1/audio/transcriptions` aceita
+  `model=grok-voice-transcribe-2.0` (sem chave → **401**; com chave válida → **402**). O 402 vem com
+  o texto oficial: *“Insufficient balance. This request is pay-as-you-go, billed to OpenCode Models
+  credits… OpenCode Go covers only requests to the OpenCode Go provider.”* Ou seja: o plano **Go
+  não inclui transcrição** (só chat/decision/embedding) — é preciso crédito pay-as-you-go. O preset
+  está correto; o que falta é saldo.
 - **OpenRouter**: `POST /api/v1/audio/transcriptions` com multipart (`file`, `model`, `language`,
   `prompt`); emite prompt com o vocabulário. Modelos de transcrição confirmados na API
   (`/api/v1/models/{id}/endpoints`, `modality = audio->transcription`):
