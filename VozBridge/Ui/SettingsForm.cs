@@ -33,6 +33,8 @@ public sealed class SettingsForm : Form
     private readonly Label _termsHint = new();
 
     private readonly DataGridView _correctionsGrid = new();
+    private readonly Button _wordsDownload = new() { Text = "Baixar lista de palavras pt-BR (3 MB)", AutoSize = true };
+    private readonly Label _wordsStatus = new();
 
     private bool _capturingHotkey;
     private bool _loadingProvider;
@@ -266,13 +268,25 @@ public sealed class SettingsForm : Form
         });
         layout.Controls.Add(_correctionsGrid, 0, 0);
 
+        var bottom = new FlowLayoutPanel { AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.TopDown };
         var hint = new Label
         {
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
-            Text = "Aplicado apenas em palavras inteiras, sem diferenciar maiúsculas/minúsculas.",
+            Text = "Aplicado apenas em palavras inteiras, sem diferenciar maiúsculas/minúsculas. "
+                + "Com a lista pt-BR instalada, o log aponta as palavras fora do dicionário "
+                + "(ex.: Yazibudit) para você cadastrar aqui.",
         };
-        layout.Controls.Add(hint, 0, 1);
+        _wordsStatus.AutoSize = true;
+        _wordsStatus.ForeColor = SystemColors.GrayText;
+        _wordsStatus.Text = File.Exists(VozBridge.Config.SpellingHints.DefaultWordsPath)
+            ? "Lista pt-BR instalada."
+            : "Lista pt-BR ausente: o log não apontará palavras suspeitas.";
+        _wordsDownload.Click += OnDownloadWords;
+        bottom.Controls.Add(hint);
+        bottom.Controls.Add(_wordsDownload);
+        bottom.Controls.Add(_wordsStatus);
+        layout.Controls.Add(bottom, 0, 1);
 
         page.Controls.Add(layout);
         return page;
@@ -639,6 +653,26 @@ public sealed class SettingsForm : Form
 
     private static string Truncate(string value, int max) =>
         value.Length <= max ? value : value[..max];
+
+    private async void OnDownloadWords(object? sender, EventArgs e)
+    {
+        _wordsDownload.Enabled = false;
+        try
+        {
+            var progress = new Progress<string>(t => _wordsStatus.Text = t);
+            var path = await VozBridge.Config.PtBrWordsDownloader.EnsureAsync(progress, CancellationToken.None);
+            _wordsStatus.Text = "Lista pt-BR pronta: " + path;
+        }
+        catch (Exception ex)
+        {
+            _wordsStatus.Text = "Falha ao baixar a lista: " + ex.Message;
+            Diagnostics.Log.Error("Download da lista pt-BR falhou", ex);
+        }
+        finally
+        {
+            _wordsDownload.Enabled = true;
+        }
+    }
 
     private void OnSave(object? sender, EventArgs e)
     {

@@ -1,0 +1,187 @@
+namespace VozBridge.Config;
+
+/// <summary>
+/// Detector de palavras fora do português: compara o texto final com uma lista de palavras pt-BR e
+/// registra no log os termos suspeitos, para o usuário cadastrar em Correções. Não corrige nada —
+/// só aponta (o modelo local não aprende e o vocabulário não tem efeito nele).
+/// </summary>
+public static class SpellingHints
+{
+    private static readonly object Gate = new();
+    private static HashSet<string>? _words;
+    private static string? _loadedPath;
+    private static bool _loadFailed;
+
+    /// <summary>Termos técnicos que aparecem no uso diário e não estão no dicionário pt-BR.</summary>
+    private static readonly HashSet<string> TechAllowList = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "herdr", "herder", "easybudget", "vozbridge", "omp", "whisper", "whispercpp", "codex", "openai",
+        "github", "powershell", "api", "apis", "json", "http", "https", "url", "urls", "webhook", "webhooks",
+        "commit", "commits", "branch", "branches", "merge", "pull", "request", "requests", "push", "deploy",
+        "prompt", "prompts", "token", "tokens", "backend", "frontend", "log", "logs", "bug", "bugs", "build",
+        "docker", "linux", "windows", "wsl", "vosk", "parakeet", "sherpa", "onnx", "runtime", "dataset",
+        "claude", "gpt", "llm", "stt", "tts", "asr", "nvidia", "openrouter", "opencode", "sandbox", "clipboard",
+        "layout", "cache", "script", "scripts", "plugin", "plugins", "app", "apps", "site", "link", "links",
+        "email", "login", "logout", "dashboard", "setup", "backup", "download", "upload", "test", "tests",
+    };
+
+    public static string DefaultWordsPath =>
+        Path.Combine(AppPaths.ModelsDir, "spelling", "pt_br_palavras.txt");
+
+    /// <summary>Carrega a lista (uma vez) e devolve true se estiver disponível.</summary>
+    public static bool TryLoad(out string? error, string? path = null)
+    {
+        error = null;
+        var target = path ?? DefaultWordsPath;
+
+        lock (Gate)
+        {
+            if (_words is not null && string.Equals(_loadedPath, target, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (_loadFailed && string.Equals(_loadedPath, target, StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"lista de palavras não carregada: {target}";
+                return false;
+            }
+
+            if (!File.Exists(target))
+            {
+                _loadFailed = true;
+                _loadedPath = target;
+                error = $"lista de palavras pt-BR ausente: {target}";
+                return false;
+            }
+
+            try
+            {
+                var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var line in File.ReadLines(target))
+                {
+                    var w = line.Trim();
+                    if (w.Length > 0 && !w.StartsWith('#'))
+                    {
+                        words.Add(w);
+                    }
+                }
+
+                _words = words;
+                _loadedPath = target;
+                _loadFailed = false;
+                Diagnostics.Log.Info($"Lista pt-BR carregada: {words.Count} palavras ({target}).");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _loadFailed = true;
+                _loadedPath = target;
+                error = $"falha ao ler {target}: {ex.Message}";
+                Diagnostics.Log.Error("Falha ao carregar lista pt-BR", ex);
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tolera flexões comuns que a lista de palavras não traz (plural, feminino, -mente), para não
+    /// poluir o log com falso positivo: "automatizados" → "automatizado".
+    /// </summary>
+    private static bool IsInflection(HashSet<string> words, string w)
+    {
+        if (w.Length > 4 && w.EndsWith("mente", StringComparison.OrdinalIgnoreCase))
+        {
+            var radical = w[..^5];
+            if (words.Contains(radical) || words.Contains(radical + "e") || words.Contains(radical + "a"))
+            {
+                return true;
+            }
+        }
+
+        var candidatos = new List<string>();
+        if (w.EndsWith("ões", StringComparison.OrdinalIgnoreCase) && w.Length > 4)
+        {
+            candidatos.Add(w[..^3] + "ão");
+        }
+
+        if (w.EndsWith("ães", StringComparison.OrdinalIgnoreCase) && w.Length > 4)
+        {
+            candidatos.Add(w[..^3] + "ão");
+        }
+
+        if (w.EndsWith("s", StringComparison.OrdinalIgnoreCase) && w.Length > 3)
+        {
+            candidatos.Add(w[..^1]);
+        }
+
+        if (w.EndsWith("es", StringComparison.OrdinalIgnoreCase) && w.Length > 4)
+        {
+            candidatos.Add(w[..^2]);
+        }
+
+        if (w.EndsWith("a", StringComparison.OrdinalIgnoreCase) && w.Length > 3)
+        {
+            candidatos.Add(w[..^1] + "o");
+        }
+
+        return candidatos.Any(c => words.Contains(c));
+    }
+
+    /// <summary>Palavras do texto que não estão na lista nem nos termos conhecidos.</summary>
+    public static IReadOnlyList<string> UnknownWords(
+        string text,
+        IEnumerable<string>? allowed = null,
+        string? path = null)
+    {
+        if (!TryLoad(out _, path) || string.IsNullOrWhiteSpace(text))
+        {
+            return Array.Empty<string>();
+        }
+
+        var known = new HashSet<string>(TechAllowList, StringComparer.OrdinalIgnoreCase);
+        if (allowed is not null)
+        {
+            foreach (var a in allowed)
+            {
+                if (!string.IsNullOrWhiteSpace(a))
+                {
+                    known.Add(a.Trim());
+                }
+            }
+        }
+
+        var words = _words!;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+
+        foreach (var raw in text.Split(
+                     new[] { ' ', '\t', '\n', '\r', ',', '.', ';', ':', '!', '?', '"', '\'', '(', ')', '[', ']', '{', '}', '…', '—', '-', '/' },
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            var w = raw.Trim();
+            if (w.Length < 3 || w.Any(char.IsDigit))
+            {
+                continue;
+            }
+
+            // siglas curtas em maiúsculas (API, URL) não são erro
+            if (w.Length <= 5 && w.All(c => !char.IsLetter(c) || char.IsUpper(c)))
+            {
+                continue;
+            }
+
+            if (known.Contains(w) || words.Contains(w) || IsInflection(words, w))
+            {
+                continue;
+            }
+
+            if (seen.Add(w))
+            {
+                result.Add(w);
+            }
+        }
+
+        return result;
+    }
+}

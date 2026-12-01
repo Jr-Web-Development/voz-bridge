@@ -23,6 +23,7 @@ public sealed class DictationController : IAsyncDisposable
     private CancellationTokenSource? _sessionCts;
     private DictationState _state = DictationState.Disabled;
     private string _lastInserted = "";
+    private readonly Dictionary<string, int> _unknownWords = new(StringComparer.OrdinalIgnoreCase);
     private IntPtr _lastHwnd = IntPtr.Zero;
     private bool _transitioning;
 
@@ -193,6 +194,13 @@ public sealed class DictationController : IAsyncDisposable
 
             await DisposeProviderAsync();
             _target = null;
+            if (_unknownWords.Count > 0)
+            {
+                var resumo = string.Join(", ", _unknownWords.OrderByDescending(kv => kv.Value)
+                    .Select(kv => $"{kv.Key} ({kv.Value}x)"));
+                Diagnostics.Log.Info($"Palavras suspeitas da sessão: {resumo}");
+            }
+
             SetState(_queue.Count > 0 ? DictationState.AwaitingInsertion : DictationState.Disabled);
         }
         finally
@@ -232,6 +240,13 @@ public sealed class DictationController : IAsyncDisposable
 
             await DisposeProviderAsync();
             _target = null;
+            if (_unknownWords.Count > 0)
+            {
+                var resumo = string.Join(", ", _unknownWords.OrderByDescending(kv => kv.Value)
+                    .Select(kv => $"{kv.Key} ({kv.Value}x)"));
+                Diagnostics.Log.Info($"Palavras suspeitas da sessão: {resumo}");
+            }
+
             SetState(_queue.Count > 0 ? DictationState.AwaitingInsertion : DictationState.Disabled);
             Notify?.Invoke("Ditado interrompido (emergência).");
         }
@@ -361,6 +376,8 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
+        ReportUnknownWords(normalized);
+
         var previous = _lastHwnd == target.Value.Hwnd ? _lastInserted : null;
         var text = TextNormalizer.WithSeparation(normalized, previous);
 
@@ -379,6 +396,31 @@ public sealed class DictationController : IAsyncDisposable
         _queue.Enqueue(text, target.Value);
         SetState(_state);
     }
+
+    /// <summary>
+    /// Registra no log as palavras que não estão na lista pt-BR, para o usuário transformar em
+    /// regras de Correção. Não altera o texto (o modelo local não aprende e vocabulário não pega).
+    /// </summary>
+    private void ReportUnknownWords(string text)
+    {
+        var allowed = _settings.Corrections.Select(c => c.From)
+            .Concat(_settings.Terms)
+            .Concat(new[] { "VozBridge" });
+        var unknown = SpellingHints.UnknownWords(text, allowed);
+        if (unknown.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var word in unknown)
+        {
+            _unknownWords[word] = _unknownWords.TryGetValue(word, out var n) ? n + 1 : 1;
+        }
+
+        Diagnostics.Log.Info($"Palavras fora do dicionário pt-BR: {string.Join(", ", unknown)}");
+    }
+
+    public IReadOnlyDictionary<string, int> UnknownWordSummary => _unknownWords;
 
     private async Task DisposeProviderAsync()
     {
