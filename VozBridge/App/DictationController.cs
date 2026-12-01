@@ -391,7 +391,15 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
-        var reason = _inserter.LastFailure ?? "motivo desconhecido";
+        // Quando o alvo não está em foco nem chamamos TryInsert (curto-circuito), então LastFailure
+        // fica nulo e o log dizia "motivo desconhecido": aqui o motivo é explícito.
+        var reason = _inserter.LastFailure;
+        if (reason is null && !target.Value.IsForeground())
+        {
+            reason = "a janela de destino não está em foco";
+        }
+
+        reason ??= "motivo desconhecido";
         Diagnostics.Log.Info($"Inserção não feita ({reason}); texto enfileirado para '{target.Value.Title}'.");
         _queue.Enqueue(text, target.Value);
         SetState(_state);
