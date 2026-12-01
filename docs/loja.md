@@ -1,0 +1,81 @@
+# Textos para a Microsoft Store
+
+## Nome do produto
+VozBridge
+
+## Descrição curta (≤ 200 caracteres)
+Ditado por voz em português brasileiro: aperte F9, fale e o texto aparece no campo em foco. Transcrição local (offline) ou em nuvem, sem gravar áudio e sem enviar Enter.
+
+## Descrição completa
+O VozBridge transforma fala em texto em qualquer aplicativo do Windows, sem sair do que você está
+fazendo.
+
+Aperte **F9**, fale e o texto é colado no campo que estava em foco — Notepad, navegador, editores de
+código, chat e o terminal. Nada de Enter automático e nada de comandos executados: é texto, e só.
+
+**Privacidade em primeiro lugar**
+- Nenhum áudio vai para o disco.
+- Com o provedor local (padrão), o reconhecimento acontece no seu computador e o áudio não sai dele.
+- Sem telemetria e sem conta.
+
+**Feito para português brasileiro**
+- Reconhecedor NVIDIA Parakeet TDT com pontuação e acentuação.
+- Vocabulário personalizado (até 100 termos) e correções automáticas palavra-a-palavra — bom para
+  jargão técnico como Laravel, webhook, commit, branch.
+- Sugestões para palavras fora do dicionário, com aplicação opcional.
+
+**Rápido no dia a dia**
+- ~1 segundo entre o fim da frase e o texto na tela em notebook comum (medido em i7-8565U).
+- Detecta o fim da fala automaticamente (Silero VAD), sem precisar apertar nada entre frases.
+- Fila inteligente: se você trocar de janela enquanto fala, o texto entra quando voltar.
+
+**Funciona do jeito que você quer**
+- Atalho principal configurável (padrão F9), emergência Ctrl+Shift+F9.
+- Colagem com Ctrl+V ou Ctrl+Shift+V (para terminais).
+- Provedores em nuvem opcionais (xAI, OpenRouter, OpenCode, NVIDIA NIM, endpoint próprio).
+- Fica na bandeja do sistema, sem janela aberta.
+
+## Recursos (bullets da listagem)
+- Ditado em qualquer campo de texto do Windows
+- Reconhecimento local offline (padrão) ou em nuvem
+- Áudio nunca gravado em disco
+- Vocabulário e correções personalizadas
+- Fila de texto quando a janela de destino não está ativa
+- Sem Enter automático, sem execução de comandos
+- Configuração de atalho, colagem e sensibilidade
+
+## Categorias sugeridas
+Produtividade > Ferramentas do sistema  /  Utilitários e ferramentas
+
+## Palavras-chave
+ditado, voz, transcrição, português, speech-to-text, produtividade, acessibilidade, offline
+
+## Capturas de tela (mínimo 1, 1366x768 ou maior)
+1. Menu da bandeja com o estado "Ditado ativo"
+2. Configurações → Geral (atalho, colagem, segmentação)
+3. Configurações → Correções (vocabulário e correções)
+4. Texto inserido no Notepad após F9 (antes/depois)
+
+## URL de privacidade
+https://github.com/Jr-Web-Development/voz-bridge/blob/main/docs/privacidade.md
+
+## URL de suporte
+https://github.com/Jr-Web-Development/voz-bridge/issues
+
+## Notas para certificação (Notes for certification)
+Copie e ajuste conforme a submissão:
+
+> Este aplicativo roda na bandeja do sistema e **não abre janela ao iniciar** — isso é intencional.
+> Para abri-lo: clique no ícone na bandeja → "Configurações…".
+>
+> Como testar:
+> 1. Clique com o botão direito no ícone da bandeja → "Testar microfone (3 s)" e fale: o medidor
+>    mostra entrada de áudio. Nenhum áudio é gravado.
+> 2. Abra o Notepad, deixe-o em foco, aperte F9, fale uma frase e pare. O texto aparece no Notepad.
+> 3. F9 novamente desliga o ditado. Ctrl+Shift+F9 é a emergência.
+>
+> O texto é inserido via área de transferência + Ctrl+V — **nunca** Enter, nunca execução de comandos.
+> O reconhecedor local (padrão) roda dentro do processo, sem rede. Provedores em nuvem são opcionais e
+> exigem que o usuário configure a própria chave.
+>
+> Não há coleta de dados, telemetria ou conta de usuário.
