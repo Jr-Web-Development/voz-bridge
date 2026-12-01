@@ -350,6 +350,11 @@ Limitações conhecidas:
   | 12 s | 4,57 s | 0,38 |
   | 17 s | 5,25 s | 0,31 |
 
+  **EcoQoS/prioridade — A/B isolado no mesmo processo (4 decodes de 17,1 s):** sem tuning 3,69 e
+  4,52 s (média 4,11 s); com `AboveNormal` + power throttling desligado 3,86 e 3,70 s (média
+  3,78 s). Ganho real de **~8%** — o grosso da melhora veio de cortar o silêncio da cauda e de
+  decodificar blocos curtos, não do tuning.
+
   **Delay fala → texto medido no app (build com trim de silêncio, warmup e EcoQoS desligado):**
   0,68–0,92 s para blocos curtos (inclui 600 ms de endpointing; decode de 0,08–0,32 s) e ~1,5 s para
   uma frase de 4 s sem pausa. O log grava por frase: `Delay fala->texto: 747 ms (áudio 1250 ms)`.
