@@ -98,6 +98,14 @@ public sealed class TrayApplicationContext : ApplicationContext
         micItem.Click += async (_, _) => await TestMicrophoneAsync();
         _menu.Items.Add(micItem);
 
+        var statsItem = new ToolStripMenuItem("Uso de memória/CPU");
+        statsItem.Click += (_, _) => ShowResourceUsage();
+        _menu.Items.Add(statsItem);
+
+        var unloadItem = new ToolStripMenuItem("Liberar modelo da memória");
+        unloadItem.Click += (_, _) => ReleaseModels();
+        _menu.Items.Add(unloadItem);
+
         _menu.Items.Add(new ToolStripSeparator());
         var exitItem = new ToolStripMenuItem("Sair");
         exitItem.Click += (_, _) => RequestExit();
@@ -295,6 +303,54 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         var hint = observed < 100 ? " (silêncio — fale algo)" : "";
         ShowBalloon($"Microfone OK: {count} frames, pico {observed}{hint}.");
+    }
+
+    private void ShowResourceUsage()
+    {
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            proc.Refresh();
+            var ram = proc.WorkingSet64 / 1048576.0;
+            var privada = proc.PrivateMemorySize64 / 1048576.0;
+            var pico = proc.PeakWorkingSet64 / 1048576.0;
+            var cpu = proc.TotalProcessorTime.TotalSeconds;
+            var texto = $"RAM {ram:F0} MB (pico {pico:F0} MB, privada {privada:F0} MB) · CPU {cpu:F0} s · {proc.Threads.Count} threads";
+            Diagnostics.Log.Info("Uso de recursos: " + texto);
+            ShowBalloon(texto);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao medir uso de recursos", ex);
+            ShowBalloon("Não foi possível medir o uso de recursos.");
+        }
+    }
+
+    private void ReleaseModels()
+    {
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            proc.Refresh();
+            var antes = proc.WorkingSet64 / 1048576.0;
+
+            Stt.SherpaRecognizerCache.Unload();
+            Stt.VoskModelCache.Unload();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            proc.Refresh();
+            var depois = proc.WorkingSet64 / 1048576.0;
+            var texto = $"Modelo liberado: RAM {antes:F0} → {depois:F0} MB. "
+                + "O próximo F9 recarrega (uns segundos a mais).";
+            Diagnostics.Log.Info(texto);
+            ShowBalloon(texto);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao liberar o modelo", ex);
+        }
     }
 
     private static int Peak(byte[] pcm)
