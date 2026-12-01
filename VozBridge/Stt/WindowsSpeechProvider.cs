@@ -1,0 +1,169 @@
+using Windows.Globalization;
+using Windows.Media.SpeechRecognition;
+using VozBridge.Config;
+
+namespace VozBridge.Stt;
+
+/// <summary>
+/// Ditado com o motor de fala do Windows (o mesmo do Win+H): streaming, sem modelo local, RAM
+/// praticamente nula e resultado quase instantâneo. O reconhecedor abre o microfone por conta
+/// própria — nosso <see cref="Audio.MicrophoneCapture"/> não é usado neste transporte.
+/// </summary>
+public sealed class WindowsSpeechProvider : ISttProvider
+{
+    private readonly ProviderConfig _config;
+    private SpeechRecognizer? _recognizer;
+    private TaskCompletionSource<bool>? _stopped;
+    private volatile bool _running;
+    private bool _disposed;
+
+    public WindowsSpeechProvider(ProviderConfig config) => _config = config;
+
+    public string Id => "windows";
+
+    public event Action<string>? FinalText;
+
+    public event Action<SttError>? Error;
+
+    /// <summary>Idioma pedido ao motor (tag BCP-47), ex.: pt-BR.</summary>
+    public string LanguageTag =>
+        string.IsNullOrWhiteSpace(_config.Language) ? "pt-BR" : _config.Language.Trim();
+
+    public static bool IsSupported() =>
+        SpeechRecognizer.SupportedTopicLanguages.Count > 0;
+
+    public static IReadOnlyList<string> SupportedLanguages() =>
+        SpeechRecognizer.SupportedTopicLanguages.Select(l => l.LanguageTag).ToList();
+
+    public async Task StartAsync(CancellationToken ct)
+    {
+        if (!IsSupported())
+        {
+            throw new SttConnectionException(
+                "O motor de fala do Windows não tem nenhum idioma instalado neste sistema.");
+        }
+
+        try
+        {
+            _recognizer = new SpeechRecognizer(new Language(LanguageTag));
+            _recognizer.ContinuousRecognitionSession.ResultGenerated += OnResultGenerated;
+            _recognizer.ContinuousRecognitionSession.Completed += OnCompleted;
+            await _recognizer.ContinuousRecognitionSession.StartAsync();
+            _running = true;
+            Diagnostics.Log.Info(
+                $"Windows Speech iniciado (idioma={LanguageTag}, microfone do próprio Windows).");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new SttConnectionException(
+                "O Windows negou acesso ao microfone para o motor de fala. Verifique "
+                + "Configurações → Privacidade → Microfone.",
+                inner: ex);
+        }
+        catch (Exception ex)
+        {
+            await DisposeRecognizerAsync();
+            throw new SttConnectionException($"Falha ao iniciar o Windows Speech: {ex.Message}", inner: ex);
+        }
+    }
+
+    private void OnResultGenerated(
+        SpeechContinuousRecognitionSession sender,
+        SpeechContinuousRecognitionResultGeneratedEventArgs args)
+    {
+        var result = args.Result;
+        if (result.Status != SpeechRecognitionResultStatus.Success)
+        {
+            return;
+        }
+
+        var text = result.Text?.Trim();
+        if (!string.IsNullOrEmpty(text))
+        {
+            FinalText?.Invoke(text!);
+        }
+    }
+
+    private void OnCompleted(SpeechContinuousRecognitionSession sender, SpeechContinuousRecognitionCompletedEventArgs args)
+    {
+        _running = false;
+        if (args.Status != SpeechRecognitionResultStatus.Success)
+        {
+            Diagnostics.Log.Info($"Windows Speech encerrado com status {args.Status}.");
+            Error?.Invoke(new SttError($"Motor de fala do Windows encerrou ({args.Status}).", false));
+        }
+
+        _stopped?.TrySetResult(true);
+    }
+
+    /// <summary>Nada a fazer: o áudio é capturado pelo próprio motor do Windows.</summary>
+    public ValueTask PushAsync(ReadOnlyMemory<byte> pcm16, CancellationToken ct) => ValueTask.CompletedTask;
+
+    public async Task StopAsync(CancellationToken ct)
+    {
+        var recognizer = _recognizer;
+        if (recognizer is null)
+        {
+            return;
+        }
+
+        _stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            if (_running)
+            {
+                await recognizer.ContinuousRecognitionSession.StopAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao parar o Windows Speech", ex);
+        }
+
+        await Task.WhenAny(_stopped.Task, Task.Delay(1500, ct));
+        await DisposeRecognizerAsync();
+    }
+
+    private async Task DisposeRecognizerAsync()
+    {
+        var recognizer = _recognizer;
+        _recognizer = null;
+        _running = false;
+        if (recognizer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            recognizer.ContinuousRecognitionSession.ResultGenerated -= OnResultGenerated;
+            recognizer.ContinuousRecognitionSession.Completed -= OnCompleted;
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao desassinar eventos do Windows Speech", ex);
+        }
+
+        try
+        {
+            recognizer.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao descartar o Windows Speech", ex);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await StopAsync(CancellationToken.None);
+    }
+}
