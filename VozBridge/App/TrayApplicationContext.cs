@@ -328,29 +328,9 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void ReleaseModels()
     {
-        try
-        {
-            using var proc = System.Diagnostics.Process.GetCurrentProcess();
-            proc.Refresh();
-            var antes = proc.WorkingSet64 / 1048576.0;
-
-            Stt.SherpaRecognizerCache.Unload();
-            Stt.VoskModelCache.Unload();
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-
-            proc.Refresh();
-            var depois = proc.WorkingSet64 / 1048576.0;
-            var texto = $"Modelo liberado: RAM {antes:F0} → {depois:F0} MB. "
-                + "O próximo F9 recarrega (uns segundos a mais).";
-            Diagnostics.Log.Info(texto);
-            ShowBalloon(texto);
-        }
-        catch (Exception ex)
-        {
-            Diagnostics.Log.Error("Falha ao liberar o modelo", ex);
-        }
+        var (antes, depois) = DictationController.ReleaseLocalModels();
+        ShowBalloon($"Modelo liberado: RAM {antes:F0} → {depois:F0} MB. "
+            + "O próximo F9 local recarrega (uns segundos a mais).");
     }
 
     private static int Peak(byte[] pcm)

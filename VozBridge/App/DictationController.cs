@@ -65,6 +65,46 @@ public sealed class DictationController : IAsyncDisposable
         {
             _ = DisposeProviderAsync();
         }
+
+        // Trocou para um provedor de nuvem? Libera o modelo local que ficaria ocupando ~1 GB.
+        var transport = ProviderPresets.TransportOf(settings.ProviderId);
+        if (transport is not (SttTransport.VoskLocal or SttTransport.SherpaLocal))
+        {
+            ReleaseLocalModels(automatic: true);
+        }
+    }
+
+    /// <summary>
+    /// Solta os modelos locais (Parakeet ~1 GB / Vosk) da memória. Chamado ao trocar para nuvem,
+    /// pelo menu "Liberar modelo da memória" e ao sair. O próximo F9 local recarrega.
+    /// </summary>
+    public static (double Before, double After) ReleaseLocalModels(bool automatic = false)
+    {
+        var before = 0.0;
+        var after = 0.0;
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            proc.Refresh();
+            before = proc.WorkingSet64 / 1048576.0;
+
+            SherpaRecognizerCache.Unload();
+            VoskModelCache.Unload();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            proc.Refresh();
+            after = proc.WorkingSet64 / 1048576.0;
+            Diagnostics.Log.Info(
+                $"Modelo local liberado{(automatic ? " (troca para nuvem)" : "")}: RAM {before:F0} → {after:F0} MB.");
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao liberar modelo local", ex);
+        }
+
+        return (before, after);
     }
 
     public Task ToggleAsync() => IsDictating ? StopAsync() : StartAsync();
