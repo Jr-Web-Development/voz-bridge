@@ -167,7 +167,7 @@ que reassina o pacote com certificado Microsoft — exige empacotamento MSIX e a
 
 1. Foque a janela de destino (ex.: terminal do Herdr).
 2. `F9` liga o ditado — ícone verde, `Ditado ativo`. O áudio começa a ir para o provedor.
-3. Fale. Cada pausa de `endpointingMs` (padrão 600 ms) encerra uma frase e o texto é inserido.
+3. Fale. Cada pausa de `endpointingMs` (padrão 300 ms com Silero VAD; mínimo 250, máximo 1500) encerra uma frase e o texto é inserido.
 4. `F9` desliga (faz flush do que falta e encerra a sessão).
 5. `Ctrl+Shift+F9` (fixo) interrompe imediatamente e mantém a fila: `Ditado interrompido (emergência).`
 
@@ -409,7 +409,8 @@ como promessa. O que é estável: RMS @400 **mutila palavra**; VAD não.
 Ajustes em Configurações → Geral: `Segmentação` (liga/desliga o VAD) e `Limiar do Silero VAD`.
 Limiar mais baixo (0,30) faz o VAD quebrar frases em pausas curtas — devolve pontuação e
 maiúsculas de início de oração; mais alto (0,50) funde frases e o texto sai sem ponto final.
-Padrão do app: VAD 0,30 com 300 ms. O harness compara configurações sem depender da sua voz:
+Padrão do app: VAD 0,30 com 300 ms. O piso do campo é **250 ms** (era 300 antes de o VAD existir):
+250 só é seguro com o VAD ligado, porque o corte acontece em silêncio real, não em volume baixo. O harness compara configurações sem depender da sua voz:
 
 ```bash
 VozBridge.exe --test-decode --provider parakeet --wav frase.wav --rms --endpointing 600

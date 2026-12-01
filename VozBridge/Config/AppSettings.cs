@@ -36,7 +36,7 @@ public sealed class AppSettings
 {
     public const int MaxTerms = 100;
     public const int MaxTermLength = 50;
-    public const int MinEndpointingMs = 300;
+    public const int MinEndpointingMs = 250;
     public const int MaxEndpointingMs = 1500;
     public const int MinSpeechThreshold = 100;
     public const int MaxSpeechThreshold = 2000;
