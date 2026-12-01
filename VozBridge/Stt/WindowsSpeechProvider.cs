@@ -74,7 +74,10 @@ public sealed class WindowsSpeechProvider : ISttProvider
         catch (Exception ex)
         {
             await DisposeRecognizerAsync();
-            throw new SttConnectionException($"Falha ao iniciar o Windows Speech: {ex.Message}", inner: ex);
+            // HResult em hex: distingue permissão (0x80070005), pacote/identidade e idioma.
+            throw new SttConnectionException(
+                $"Falha ao iniciar o Windows Speech (HResult 0x{ex.HResult:X8}): {ex.Message}",
+                inner: ex);
         }
     }
 

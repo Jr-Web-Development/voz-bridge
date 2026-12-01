@@ -410,7 +410,8 @@ public sealed class SettingsForm : Form
             : isSherpa
                 ? "Parakeet local: pasta com encoder/decoder/joiner/tokens (640 MB, ONNX int8)."
                 : isWindowsSpeech
-                    ? "Motor de fala do Windows (mesmo do Win+H): streaming, sem modelo, latência mínima."
+                    ? "Experimental: motor de fala do Windows (Win+H). Exige consentimento de fala e "
+                      + "constraint de ditado; valide com a sua voz."
                     : "";
         _baseUrl.Enabled = !local;
         _model.Enabled = !local;
