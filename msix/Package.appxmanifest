@@ -6,10 +6,10 @@
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   IgnorableNamespaces="desktop">
 
-  <!-- Name e Publisher são SUBSTITUÍDOS pelos valores que o Partner Center mostra em
-       "Identity" ao reservar o nome do app (App management → App identity).
-       Version deve casar com a versão da listagem. -->
-  <Identity Name="VozBridge.SUBSTITUA" Publisher="CN=SUBSTITUA-PELO-PUBLISHER-ID" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <!-- Publisher já é o real (Partner Center → App identity).
+       Name ainda é placeholder: Partner Center mostra o Identity Name no formato
+       "<PublisherId>.<AppName>" ao reservar o nome — substituir e regerar o pacote. -->
+  <Identity Name="VozBridge.SUBSTITUA" Publisher="CN=BE0A87AC-65AD-4265-9C1A-128EE74536A7" Version="1.0.0.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>VozBridge</DisplayName>

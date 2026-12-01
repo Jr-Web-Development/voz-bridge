@@ -24,6 +24,7 @@ WINHOME="/mnt/c/Users/$WINUSER"
 [ -d "$WINHOME" ] || { echo "não encontrei $WINHOME"; exit 1; }
 
 echo "== 1/5 publish (pasta; MSIX não aceita arquivo único)"
+rm -rf "$ROOT/dist-msix"
 dotnet publish "$ROOT/VozBridge/VozBridge.csproj" -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=false -o "$ROOT/dist-msix" -v minimal | tail -1
 rm -f "$ROOT"/dist-msix/*.so
@@ -31,7 +32,9 @@ rm -f "$ROOT"/dist-msix/*.so
 echo "== 2/5 stage (payload + manifesto + assets)"
 STAGE="$ROOT/dist-msix-stage"
 rm -rf "$STAGE"; mkdir -p "$STAGE/Assets"
+# não empacotar o .msix de uma rodada anterior (dobraria o tamanho) nem o .pdb
 cp -r "$ROOT/dist-msix/." "$STAGE/"
+rm -f "$STAGE"/*.msix "$STAGE"/*.pdb
 cp "$ROOT/msix/Package.appxmanifest" "$STAGE/AppxManifest.xml"
 cp "$ROOT"/msix/Assets/*.png "$STAGE/Assets/"
 if [ -n "$IDENTITY" ] || [ -n "$PUBLISHER" ]; then
@@ -60,18 +63,44 @@ fi
 [ -f "$TOOLS/makeappx.exe" ] || { echo "makeappx não encontrado"; exit 1; }
 
 echo "== 4/5 copiando para o Windows (makeappx não aceita caminho UNC do WSL)"
-WINTOOLS="$WINHOME/AppData/Local/Temp/vb-makeappx"
-WINSTAGE="$WINHOME/AppData/Local/Temp/vb-msix"
-rm -rf "$WINTOOLS" "$WINSTAGE"; mkdir -p "$WINTOOLS" "$WINSTAGE"
+RUNID="$(date +%s)-$$"
+WINTOOLS="$WINHOME/AppData/Local/Temp/vb-makeappx-$RUNID"
+WINSTAGE="$WINHOME/AppData/Local/Temp/vb-msix-$RUNID"
+# ferramentas: reusar se já houver (Windows pode manter handle aberto e travar o rm)
+mkdir -p "$WINTOOLS"
 cp -r "$TOOLS"/. "$WINTOOLS"/
+rm -rf "$WINSTAGE" || true
+mkdir -p "$WINSTAGE"
 cp -r "$STAGE"/. "$WINSTAGE"/
 
-echo "== 5/5 pack"
-"$PS" -NoProfile -Command "
-\$out = \"\$env:TEMP\\VozBridge.msix\"
-& \"\$env:TEMP\\vb-makeappx\\makeappx.exe\" pack /d \"\$env:TEMP\\vb-msix\" /p \$out /o | Select-Object -Last 2
-if (-not (Test-Path \$out)) { exit 1 }
-Write-Output (\"msix ok: \" + [math]::Round((Get-Item \$out).Length/1MB,1) + \" MB\")
-" 2>&1 | tr -d '\r' | sed 's/^/   /'
-cp "$WINHOME/AppData/Local/Temp/VozBridge.msix" "$ROOT/dist-msix/VozBridge.msix"
+echo "== 5/5 pack + validate"
+# caminhos NATIVOS do Windows (wslpath -w) — PowerShell não entende /mnt/c/...
+WINTOOLS_W="$(wslpath -w "$WINTOOLS")"
+WINSTAGE_W="$(wslpath -w "$WINSTAGE")"
+TEMPDIR_W="$(wslpath -w "$WINHOME/AppData/Local/Temp")"
+
+cat > "$WINTOOLS/pack.ps1" <<'PSEOF'
+param([string]$Tools, [string]$Stage, [string]$TempDir, [string]$RunId)
+$ErrorActionPreference = "Stop"
+$exe = Join-Path $Tools "makeappx.exe"
+$out = Join-Path $TempDir "VozBridge-$RunId.msix"
+Remove-Item $out -Force -ErrorAction SilentlyContinue
+& $exe pack /d $Stage /p $out /o | Select-Object -Last 2
+if ($LASTEXITCODE -ne 0) { throw "makeappx pack retornou $LASTEXITCODE" }
+if (-not (Test-Path $out)) { throw "makeappx nao gerou o pacote" }
+Write-Output ("msix: " + [math]::Round((Get-Item $out).Length/1MB,1) + " MB")
+$chk = Join-Path $TempDir "vbcheck-$RunId"
+Remove-Item $chk -Recurse -Force -ErrorAction SilentlyContinue
+& $exe unpack /p $out /d $chk /o | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "unpack retornou $LASTEXITCODE" }
+$id = (Select-String -Path (Join-Path $chk "AppxManifest.xml") -Pattern "<Identity").Line.Trim()
+if ($id -notmatch "JoseAparecidoRamosJunior\.VozBridge") { throw "identidade inesperada: $id" }
+if ($id -notmatch "CN=BE0A87AC-65AD-4265-9C1A-128EE74536A7") { throw "publisher inesperado: $id" }
+Write-Output ("identidade ok: " + $id)
+Write-Output ("arquivos: " + @(Get-ChildItem $chk -Recurse -File).Count)
+PSEOF
+
+"$PS" -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$WINTOOLS/pack.ps1")" \
+  -Tools "$WINTOOLS_W" -Stage "$WINSTAGE_W" -TempDir "$TEMPDIR_W" -RunId "$RUNID" 2>&1 | tr -d '\r' | sed 's/^/   /'
+cp "$WINHOME/AppData/Local/Temp/VozBridge-$RUNID.msix" "$ROOT/dist-msix/VozBridge.msix"
 echo "   pacote: dist-msix/VozBridge.msix ($(du -h "$ROOT/dist-msix/VozBridge.msix" | cut -f1))"
