@@ -19,8 +19,20 @@ if [ ! -f "$SRC/VozBridge.exe" ]; then
   exit 1
 fi
 
-# Usuário do Windows (obrigatório): WINUSER=junio bash scripts/sandbox/prepare.sh
-WINUSER_DIR="/mnt/c/Users/${WINUSER:?defina WINUSER com o nome do usuário do Windows}"
+# Perfil do usuário Windows: detecta sozinho (%USERPROFILE%) e aceita override.
+if [ -z "${WINUSER_DIR:-}" ] && [ -n "${WINUSER:-}" ]; then
+  WINUSER_DIR="/mnt/c/Users/$WINUSER"
+fi
+if [ -z "${WINUSER_DIR:-}" ]; then
+  _profile="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | head -n1)"
+  if [ -n "$_profile" ] && command -v wslpath >/dev/null 2>&1; then
+    WINUSER_DIR="$(wslpath -u "$_profile" 2>/dev/null || true)"
+  fi
+fi
+if [ ! -d "${WINUSER_DIR:-}" ]; then
+  echo "error: não encontrei o perfil do Windows. Defina WINUSER_DIR=/mnt/c/Users/<usuario>." >&2
+  exit 1
+fi
 DEST="$WINUSER_DIR/AppData/Local/Temp/VozBridge-sandbox"
 
 echo "== copiando $SRC -> $DEST =="
