@@ -406,6 +406,22 @@ então o padrão é **VAD ligado com 300 ms**.
 Em áudio longo o ganho varia mais (1,8 a 2,9 s entre execuções), então não use esse número
 como promessa. O que é estável: RMS @400 **mutila palavra**; VAD não.
 
+### Medição com voz real (Herdr, pt-BR, i7-8565U)
+
+Log do app durante ditado normal (`Delay fala->texto` + `etapa de inserção`):
+
+| Áudio | Fala→texto | Inserção | Total sentido |
+|---|---|---|---|
+| 0,85 s | 658 ms | 252 ms | **0,91 s** |
+| 2,55 s | 914 ms | 10 ms | **0,92 s** |
+| 2,65 s | 1178 ms | 7 ms | **1,19 s** |
+| 3,20 s | 984 ms | — | ~1,0 s |
+| 6,65 s | 1967 ms | — | ~2,0 s |
+
+A parcela fixa é o endpointing (250–300 ms com VAD); o resto cresce ~0,15 s por segundo de
+áudio decodificado. A inserção em si custa ~10 ms quando o alvo está em foco (o pico de 252 ms
+foi a primeira colagem, com o clipboard ainda frio).
+
 Ajustes em Configurações → Geral: `Segmentação` (liga/desliga o VAD) e `Limiar do Silero VAD`.
 Limiar mais baixo (0,30) faz o VAD quebrar frases em pausas curtas — devolve pontuação e
 maiúsculas de início de oração; mais alto (0,50) funde frases e o texto sai sem ponto final.
