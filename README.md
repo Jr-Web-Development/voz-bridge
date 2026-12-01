@@ -390,6 +390,37 @@ Limitações conhecidas:
 - **whisper.cpp**: não usa ONNX Runtime, mas neste CPU fica na ordem de 1–2× o tempo real e a via
   CLI exige WAV em disco; com o Parakeet medido a RTF 0,17 ele deixou de ser necessário.
 
+### Segmentação de fala: Silero VAD (padrão) vs RMS
+
+O corte que encerra a frase é o maior pedaço fixo do delay. Com RMS (nível de volume) o
+endpointing não pode descer: medido no mesmo áudio, 400 ms cortou no meio da palavra
+("Voz Brid", "Nilmaros"). O Silero VAD (modelo de 630 KB em
+`%LOCALAPPDATA%\VozBridge\models\silero-vad\silero_vad.onnx`) decide por probabilidade de fala,
+então o padrão é **VAD ligado com 300 ms**.
+
+| Mesmo WAV curto (4,2 s), 3 execuções | Mediana |
+|---|---|
+| RMS, endpointing 600 ms | 1,69 s |
+| Silero VAD, endpointing 400 ms | 1,45 s |
+
+Em áudio longo o ganho varia mais (1,8 a 2,9 s entre execuções), então não use esse número
+como promessa. O que é estável: RMS @400 **mutila palavra**; VAD não.
+
+Ajustes em Configurações → Geral: `Segmentação` (liga/desliga o VAD) e `Limiar do Silero VAD`.
+Limiar mais baixo (0,30) faz o VAD quebrar frases em pausas curtas — devolve pontuação e
+maiúsculas de início de oração; mais alto (0,50) funde frases e o texto sai sem ponto final.
+Padrão do app: VAD 0,30 com 300 ms. O harness compara configurações sem depender da sua voz:
+
+```bash
+VozBridge.exe --test-decode --provider parakeet --wav frase.wav --rms --endpointing 600
+VozBridge.exe --test-decode --provider parakeet --wav frase.wav --vad --endpointing 400
+VozBridge.exe --test-decode --provider parakeet --wav frase.wav --vad --endpointing 250 --vad-threshold 0.3
+```
+
+Cada linha do resultado traz `[N] +X s desde a última fala: texto`, e o app loga
+`Delay fala->texto` (provider) + `etapa de inserção` (clipboard/colagem) para fechar o tempo
+ponta a ponta.
+
 ### Windows Speech (motor do Win+H) — testado e descartado
 
 O provider WinRT (`Windows.Media.SpeechRecognition`) foi implementado, medido e **removido**. O que

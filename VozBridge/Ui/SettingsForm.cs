@@ -14,6 +14,8 @@ public sealed class SettingsForm : Form
     private readonly ComboBox _pasteChord = new();
     private readonly NumericUpDown _endpointing = new();
     private readonly NumericUpDown _threshold = new();
+    private readonly CheckBox _useVad = new() { Text = "Silero VAD (recomendado)", AutoSize = true };
+    private readonly NumericUpDown _vadThreshold = new();
 
     private readonly ComboBox _providerCombo = new();
     private readonly TextBox _baseUrl = new();
@@ -135,6 +137,20 @@ public sealed class SettingsForm : Form
         _threshold.Increment = 50;
         _threshold.Width = 100;
         AddRow(table, "Limiar de fala (RMS)", _threshold);
+
+        AddRow(table, "Segmentação", _useVad);
+
+        _vadThreshold.DecimalPlaces = 2;
+        _vadThreshold.Increment = 0.05m;
+        _vadThreshold.Minimum = 0.05m;
+        _vadThreshold.Maximum = 0.95m;
+        _vadThreshold.Width = 100;
+        AddRow(table, "Limiar do Silero VAD", _vadThreshold);
+
+        if (!File.Exists(SherpaLocalProvider.SileroVadPath))
+        {
+            _useVad.Text = "Silero VAD (modelo ausente: baixe silero_vad.onnx)";
+        }
 
         page.Controls.Add(table);
         return page;
@@ -343,6 +359,11 @@ public sealed class SettingsForm : Form
             _working.SpeechThreshold,
             (int)_threshold.Minimum,
             (int)_threshold.Maximum);
+        _useVad.Checked = _working.UseSileroVad;
+        _vadThreshold.Value = Math.Clamp(
+            (decimal)_working.VadThreshold,
+            _vadThreshold.Minimum,
+            _vadThreshold.Maximum);
 
         var index = 0;
         for (var i = 0; i < _providerCombo.Items.Count; i++)
@@ -762,6 +783,8 @@ public sealed class SettingsForm : Form
         _working.PasteChord = _pasteChord.SelectedItem as string ?? "Ctrl+V";
         _working.EndpointingMs = (int)_endpointing.Value;
         _working.SpeechThreshold = (int)_threshold.Value;
+        _working.UseSileroVad = _useVad.Checked;
+        _working.VadThreshold = (float)_vadThreshold.Value;
         _working.Terms = _termList.Items.Cast<string>().ToList();
         _working.AutoApplySuggestions = _autoApply.Checked;
         _working.Corrections = ReadCorrections();
