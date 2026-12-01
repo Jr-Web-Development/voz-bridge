@@ -65,6 +65,7 @@ public sealed class WindowsSpeechProvider : ISttProvider
                     $"O motor de fala não compilou as restrições de ditado ({compilacao.Status}).");
             }
 
+            _recognizer.HypothesisGenerated += OnHypothesis;
             _recognizer.ContinuousRecognitionSession.ResultGenerated += OnResultGenerated;
             _recognizer.ContinuousRecognitionSession.Completed += OnCompleted;
             _wantRunning = true;
@@ -73,6 +74,7 @@ public sealed class WindowsSpeechProvider : ISttProvider
             _running = true;
             Diagnostics.Log.Info(
                 $"Windows Speech iniciado (idioma={LanguageTag}, microfone do próprio Windows).");
+            LogInputDevices();
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -91,11 +93,47 @@ public sealed class WindowsSpeechProvider : ISttProvider
         }
     }
 
+    private static void LogInputDevices()
+    {
+        try
+        {
+            using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            var devices = enumerator.EnumerateAudioEndPoints(
+                NAudio.CoreAudioApi.DataFlow.Capture,
+                NAudio.CoreAudioApi.DeviceState.Active);
+            var nomes = devices.Select(d => d.FriendlyName).ToList();
+            var padrao = enumerator.HasDefaultAudioEndpoint(
+                    NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Multimedia)
+                ? enumerator.GetDefaultAudioEndpoint(
+                    NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Multimedia).FriendlyName
+                : "(sem padrão)";
+            Diagnostics.Log.Info(
+                $"[microfones] {nomes.Count}: {string.Join("; ", nomes)} | padrão={padrao}");
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao listar microfones", ex);
+        }
+    }
+
+    private void OnHypothesis(SpeechRecognizer sender, SpeechRecognitionHypothesisGeneratedEventArgs args)
+    {
+        var hypothesis = args.Hypothesis;
+        if (!string.IsNullOrWhiteSpace(hypothesis?.Text))
+        {
+            Diagnostics.Log.Info($"[parcial] {hypothesis.Text}");
+        }
+    }
+
     private void OnResultGenerated(
         SpeechContinuousRecognitionSession sender,
         SpeechContinuousRecognitionResultGeneratedEventArgs args)
     {
         var result = args.Result;
+        Diagnostics.Log.Info(
+            $"[resultado] status={result.Status} confiança={result.Confidence} "
+            + $"texto='{result.Text}'");
+
         if (result.Status != SpeechRecognitionResultStatus.Success)
         {
             return;
