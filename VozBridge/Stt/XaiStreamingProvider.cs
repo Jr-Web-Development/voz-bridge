@@ -268,7 +268,7 @@ public sealed class XaiStreamingProvider : ISttProvider
         var ws = new ClientWebSocket();
         ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
 
-        var key = Environment.GetEnvironmentVariable(_config.KeyEnv)?.Trim();
+        var key = ApiKeyStore.Resolve(_config);
         if (!string.IsNullOrEmpty(key))
         {
             ws.Options.SetRequestHeader("Authorization", $"Bearer {key}");

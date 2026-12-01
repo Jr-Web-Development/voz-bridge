@@ -14,6 +14,10 @@ public sealed class SettingsForm : Form
     private readonly ComboBox _pasteChord = new();
     private readonly NumericUpDown _endpointing = new();
     private readonly NumericUpDown _threshold = new();
+    private readonly TextBox _apiKey = new() { UseSystemPasswordChar = true, Width = 260 };
+    private readonly Button _saveKey = new() { Text = "Salvar chave", AutoSize = true };
+    private readonly Button _removeKey = new() { Text = "Remover", AutoSize = true };
+    private readonly Label _keyStatus = new() { AutoSize = true, ForeColor = SystemColors.GrayText };
     private readonly CheckBox _useVad = new() { Text = "Silero VAD (recomendado)", AutoSize = true };
     private readonly NumericUpDown _vadThreshold = new();
 
@@ -189,6 +193,17 @@ public sealed class SettingsForm : Form
         _keyEnv.Width = 380;
         AddRow(table, "Variável da chave", _keyEnv);
 
+        // Usuário comum não cria variável de ambiente: digita a chave aqui e ela fica
+        // criptografada (DPAPI) para a conta do Windows dele.
+        var keyRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        _saveKey.Click += (_, _) => SaveApiKey();
+        _removeKey.Click += (_, _) => RemoveApiKey();
+        keyRow.Controls.Add(_apiKey);
+        keyRow.Controls.Add(_saveKey);
+        keyRow.Controls.Add(_removeKey);
+        AddRow(table, "Chave de API (neste PC)", keyRow);
+        AddRow(table, "", _keyStatus);
+
         _language.Width = 120;
         AddRow(table, "Idioma", _language);
 
@@ -197,14 +212,17 @@ public sealed class SettingsForm : Form
         _sendPrompt.AutoSize = true;
         AddRow(table, "", _sendPrompt);
 
-        var voskRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-        _voskPath.Width = 300;
+        // O campo serve Vosk E Parakeet: rótulo genérico. WrapContents evita que o botão
+        // seja cortado quando a janela é estreita (a captura da Store usa 1400 px, mas o
+        // usuário pode redimensionar).
+        var voskRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        _voskPath.Width = 260;
         _voskDownload.Text = "Baixar modelo Vosk pt-BR (32 MB)";
         _voskDownload.AutoSize = true;
         _voskDownload.Click += OnDownloadModel;
         voskRow.Controls.Add(_voskPath);
         voskRow.Controls.Add(_voskDownload);
-        AddRow(table, "Modelo Vosk", voskRow);
+        AddRow(table, "Modelo local", voskRow);
 
         _voskStatus.AutoSize = true;
         _voskStatus.ForeColor = SystemColors.GrayText;
@@ -438,6 +456,17 @@ public sealed class SettingsForm : Form
         _keyEnv.Enabled = !local;
         _language.Enabled = !local;
         _sendPrompt.Enabled = !local;
+        _apiKey.Enabled = !local;
+        _saveKey.Enabled = !local;
+        _removeKey.Enabled = !local;
+        _apiKey.Text = "";
+        _keyStatus.Text = local
+            ? "Modelo local não usa chave."
+            : config.KeyEnv.Length == 0
+                ? "Defina a variável da chave acima."
+                : ApiKeyStore.HasSaved(config.KeyEnv)
+                    ? $"Chave salva neste PC ({config.KeyEnv}). Digite outra para substituir."
+                    : $"Sem chave salva ({config.KeyEnv}). Você pode colar aqui.";
         _listModels.Enabled = transport == SttTransport.OpenAiBatch;
         _termsHint.Text = local
             ? "Modelo local NÃO usa vocabulário (não aprende seu jeito de falar). Para corrigir "
@@ -803,6 +832,49 @@ public sealed class SettingsForm : Form
 
         DialogResult = DialogResult.OK;
         Close();
+    }
+
+    private void SaveApiKey()
+    {
+        var keyEnv = _keyEnv.Text.Trim();
+        if (keyEnv.Length == 0)
+        {
+            _keyStatus.Text = "Informe o nome da variável da chave antes de salvar.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_apiKey.Text))
+        {
+            _keyStatus.Text = "Digite a chave antes de salvar.";
+            return;
+        }
+
+        try
+        {
+            ApiKeyStore.Save(keyEnv, _apiKey.Text);
+            _apiKey.Text = "";
+            _keyStatus.Text = $"Chave salva neste PC, criptografada para o seu usuário ({keyEnv}).";
+            Diagnostics.Log.Info($"Chave de API salva para {keyEnv} (DPAPI, usuário atual).");
+        }
+        catch (Exception ex)
+        {
+            _keyStatus.Text = $"Falha ao salvar a chave: {ex.Message}";
+            Diagnostics.Log.Error("Falha ao salvar a chave de API", ex);
+        }
+    }
+
+    private void RemoveApiKey()
+    {
+        var keyEnv = _keyEnv.Text.Trim();
+        try
+        {
+            ApiKeyStore.Remove(keyEnv);
+            _keyStatus.Text = $"Chave removida para {keyEnv}.";
+        }
+        catch (Exception ex)
+        {
+            _keyStatus.Text = $"Falha ao remover: {ex.Message}";
+        }
     }
 
     private List<CorrectionRule> ReadCorrections()

@@ -126,7 +126,7 @@ public sealed class DictationController : IAsyncDisposable
         var config = _settings.ProviderOrDefault(providerId);
         if (ProviderPresets.RequiresKey(providerId) && !string.IsNullOrWhiteSpace(config.KeyEnv))
         {
-            var key = Environment.GetEnvironmentVariable(config.KeyEnv)?.Trim();
+            var key = ApiKeyStore.Resolve(config);
             if (string.IsNullOrEmpty(key))
             {
                 SetState(DictationState.ConnectionError);

@@ -32,7 +32,9 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
 **Funciona do jeito que você quer**
 - Atalho principal configurável (padrão F9), emergência Ctrl+Shift+F9.
 - Colagem com Ctrl+V ou Ctrl+Shift+V (para terminais).
-- Provedores em nuvem opcionais (xAI, OpenRouter, OpenCode, NVIDIA NIM, endpoint próprio).
+- Provedores em nuvem opcionais (xAI, OpenRouter, OpenCode, NVIDIA NIM, endpoint próprio) —
+  a chave pode ser colada na própria tela, salva criptografada para o seu usuário do Windows
+  (sem precisar mexer em variáveis de ambiente).
 - Fica na bandeja do sistema, sem janela aberta.
 
 ## Recursos (bullets da listagem)

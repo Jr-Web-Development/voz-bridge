@@ -79,7 +79,7 @@ public sealed class OpenAiBatchProvider : ISttProvider
 
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        var key = Environment.GetEnvironmentVariable(_config.KeyEnv)?.Trim();
+        var key = ApiKeyStore.Resolve(_config);
         if (!string.IsNullOrEmpty(key))
         {
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
@@ -407,7 +407,7 @@ public sealed class OpenAiBatchProvider : ISttProvider
         CancellationToken ct)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        var key = Environment.GetEnvironmentVariable(config.KeyEnv)?.Trim();
+        var key = ApiKeyStore.Resolve(config);
         if (!string.IsNullOrEmpty(key))
         {
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);

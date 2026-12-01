@@ -42,6 +42,7 @@ public static class TestModes
             "--test-decode" => RunTestDecode(args, lines),
             "--test-download" => RunTestDownload(args, lines),
             "--capture-ui" => RunCaptureUi(args, lines),
+            "--test-key" => RunTestKey(args, lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -95,7 +96,7 @@ public static class TestModes
         var keyEnv = config.KeyEnv;
         var keySet = string.IsNullOrWhiteSpace(keyEnv)
             ? false
-            : !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(keyEnv));
+            : !string.IsNullOrWhiteSpace(ApiKeyStore.Resolve(new ProviderConfig { KeyEnv = keyEnv }));
 
         Line(lines, $"provider: {preset.Id} ({preset.DisplayName})");
         Line(lines, $"transport: {preset.Transport}");
@@ -484,6 +485,34 @@ public static class TestModes
     /// Gera capturas de tela reais das janelas para a listagem da Store (sem depender de
     /// interação humana): Configurações em cada aba + assistente de primeira execução.
     /// </summary>
+    /// <summary>
+    /// Prova o armazenamento da chave (DPAPI): grava um valor de teste, lê de volta e apaga.
+    /// Nunca imprime a chave — só tamanho e se o valor bate.
+    /// </summary>
+    private static int RunTestKey(string[] args, List<string> lines)
+    {
+        var keyEnv = ReadOption(args, "--key-env") ?? "VOZBRIDGE_TEST_KEY";
+        const string segredo = "segredo-de-teste-123456";
+        try
+        {
+            ApiKeyStore.Save(keyEnv, segredo);
+            var lido = ApiKeyStore.Resolve(new ProviderConfig { KeyEnv = keyEnv });
+            var salvou = ApiKeyStore.HasSaved(keyEnv);
+            ApiKeyStore.Remove(keyEnv);
+            var removido = !ApiKeyStore.HasSaved(keyEnv);
+            var ok = lido == segredo && salvou && removido;
+            Line(lines,
+                $"{(ok ? "PASS" : "FAIL")}: id={keyEnv} salvo={salvou} lido={(lido is null ? "null" : lido.Length + " chars")} "
+                + $"bate={(lido == segredo)} removido={removido}");
+            return ok ? Pass : Fail;
+        }
+        catch (Exception ex)
+        {
+            Line(lines, $"FAIL: {ex.Message}");
+            return Fail;
+        }
+    }
+
     private static int RunCaptureUi(string[] args, List<string> lines)
     {
         var outDir = ReadOption(args, "--out") ?? Path.Combine(AppPaths.ModelsDir, "..", "capturas");
@@ -530,15 +559,14 @@ public static class TestModes
                 form.Close();
             }
 
+            // O assistente é um diálogo pequeno: em vez de esticá-lo, ele é centralizado
+            // num canvas do tamanho exigido pela Store.
             using (var wizard = new Ui.FirstRunForm(ProviderPresets.DefaultParakeetModelPath()))
             {
-                wizard.ClientSize = new Size(largura, altura);
                 wizard.Show();
                 System.Windows.Forms.Application.DoEvents();
-                wizard.ClientSize = new Size(largura, altura);
-                System.Windows.Forms.Application.DoEvents();
-                SaveBitmap(wizard, Path.Combine(outDir, "primeira-execucao.png"));
-                Line(lines, "  primeira-execucao.png");
+                SaveBitmapOnCanvas(wizard, Path.Combine(outDir, "primeira-execucao.png"), 1366, 768);
+                Line(lines, "  primeira-execucao.png (canvas 1366x768)");
                 wizard.Close();
             }
 
@@ -569,6 +597,24 @@ public static class TestModes
         }
 
         return null;
+    }
+
+    /// <summary>Centraliza a janela num canvas de fundo neutro (a Store exige ≥1366x768).</summary>
+    private static void SaveBitmapOnCanvas(
+        System.Windows.Forms.Control control, string path, int canvasWidth, int canvasHeight)
+    {
+        using var canvas = new System.Drawing.Bitmap(canvasWidth, canvasHeight);
+        using (var g = System.Drawing.Graphics.FromImage(canvas))
+        {
+            g.Clear(System.Drawing.Color.FromArgb(243, 243, 243));
+            var x = (canvasWidth - control.Width) / 2;
+            var y = (canvasHeight - control.Height) / 2;
+            using var shot = new System.Drawing.Bitmap(control.Width, control.Height);
+            control.DrawToBitmap(shot, new System.Drawing.Rectangle(0, 0, control.Width, control.Height));
+            g.DrawImage(shot, new System.Drawing.Point(Math.Max(0, x), Math.Max(0, y)));
+        }
+
+        canvas.Save(path, System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private static void SaveBitmap(System.Windows.Forms.Control control, string path)
