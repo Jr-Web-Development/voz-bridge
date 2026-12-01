@@ -17,6 +17,9 @@ public sealed class OpenAiBatchProvider : ISttProvider
     private const int MinSpeechMs = 300;
     private const int MaxPromptChars = 1000;
 
+    /// <summary>Silêncio final descartado antes de enviar (só 150 ms de cauda útil).</summary>
+    private const int TailKeepMs = 150;
+
     private readonly ProviderConfig _config;
     private readonly string _providerId;
     private readonly IReadOnlyList<string> _terms;
@@ -180,7 +183,10 @@ public sealed class OpenAiBatchProvider : ISttProvider
     {
         if (_utterance.Count > 0 && _speechMs >= MinSpeechMs)
         {
-            var pcm = _utterance.ToArray();
+            var dropMs = Math.Max(0, _silenceMs - TailKeepMs);
+            var dropBytes = dropMs * Audio.MicrophoneCapture.SampleRate / 1000 * 2;
+            var keepBytes = Math.Max(0, _utterance.Count - dropBytes) & ~1;
+            var pcm = _utterance.GetRange(0, Math.Min(keepBytes, _utterance.Count)).ToArray();
             if (!_utterances.Writer.TryWrite(pcm))
             {
                 Error?.Invoke(new SttError(

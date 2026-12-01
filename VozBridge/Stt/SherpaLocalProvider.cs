@@ -18,6 +18,9 @@ public sealed class SherpaLocalProvider : ISttProvider
     internal const string TokensFile = "parakeet-tokens.txt";
 
     private const int MaxUtteranceMs = 60_000;
+
+    /// <summary>Silêncio final descartado no envio: o endpointing guarda ~600 ms, só 150 úteis.</summary>
+    private const int TailKeepMs = 150;
     private const int PrerollMs = 300;
     private const int MinSpeechMs = 300;
 
@@ -128,8 +131,21 @@ public sealed class SherpaLocalProvider : ISttProvider
             {
                 PreloadOnnxRuntime();
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                SherpaRecognizerCache.Get(ResolvedModelPath(config), DesiredThreads, out var hit);
+                var recognizer = SherpaRecognizerCache.Get(ResolvedModelPath(config), DesiredThreads, out var hit);
                 sw.Stop();
+
+                // Aquecimento: a primeira inferência paga inicialização preguiçosa do ORT.
+                var warm = System.Diagnostics.Stopwatch.StartNew();
+                using (var stream = recognizer.CreateStream())
+                {
+                    stream.AcceptWaveform(
+                        Audio.MicrophoneCapture.SampleRate,
+                        new float[Audio.MicrophoneCapture.SampleRate]); // 1 s de silêncio
+                    recognizer.Decode(stream);
+                }
+
+                warm.Stop();
+                Diagnostics.Log.Info($"Parakeet aquecido em {warm.Elapsed.TotalSeconds:0.0} s (1 s de silêncio).");
                 Diagnostics.Log.Info(hit
                     ? "Parakeet já estava em cache na pré-carga."
                     : $"Parakeet pré-carregado em {sw.Elapsed.TotalSeconds:0.0} s (primeiro F9 responde na hora).");
@@ -255,7 +271,11 @@ public sealed class SherpaLocalProvider : ISttProvider
     {
         if (_utterance.Count > 0 && _speechMs >= MinSpeechMs)
         {
-            var pcm = _utterance.ToArray();
+            // Corta o silêncio da cauda: o transducer paga por segundo de áudio enviado.
+            var dropMs = Math.Max(0, _silenceMs - TailKeepMs);
+            var dropBytes = dropMs * Audio.MicrophoneCapture.SampleRate / 1000 * 2;
+            var keepBytes = Math.Max(0, _utterance.Count - dropBytes) & ~1;
+            var pcm = _utterance.GetRange(0, Math.Min(keepBytes, _utterance.Count)).ToArray();
             var samples = new float[pcm.Length / 2];
             for (var i = 0; i < samples.Length; i++)
             {

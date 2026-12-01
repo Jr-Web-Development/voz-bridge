@@ -12,6 +12,8 @@ internal static class Program
     {
         // Antes de qualquer uso do sherpa-onnx: sem isso o Windows carrega a ORT 1.17 do System32.
         Stt.SherpaLocalProvider.PreloadOnnxRuntime();
+        // Sem isso, notebook U-series pode rodar em modo de eficiência e o decode cai pela metade.
+        App.ProcessTuning.Apply();
 
         if (TestModes.TryRun(args, out var exitCode))
         {

@@ -39,6 +39,7 @@ public static class TestModes
             "--test-mic" => RunTestMic(lines),
             "--test-paste" => RunTestPaste(lines),
             "--test-no-audio" => RunTestNoAudio(lines),
+            "--test-decode" => RunTestDecode(args, lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -505,6 +506,138 @@ public static class TestModes
 
         Line(lines, "PASS: confirme visualmente que o texto apareceu e que nenhuma linha nova foi criada.");
         return Pass;
+    }
+
+    /// <summary>
+    /// Mede o pipeline real: injeta um WAV 16 kHz mono no provedor (como se fosse o microfone),
+    /// espera o endpointing e cronometra até o texto final. Sem depender da voz do usuário.
+    /// </summary>
+    private static int RunTestDecode(string[] args, List<string> lines)
+    {
+        var store = new SettingsStore();
+        var settings = store.Load();
+        var providerId = ReadOption(args, "--provider") ?? settings.ProviderId;
+        var wav = ReadOption(args, "--wav");
+        if (string.IsNullOrWhiteSpace(wav) || !File.Exists(wav))
+        {
+            Line(lines, "uso: --test-decode --provider parakeet --wav <arquivo.wav>");
+            return Fail;
+        }
+
+        var preset = ProviderPresets.Get(providerId);
+        if (preset is null)
+        {
+            Line(lines, $"provider desconhecido: {providerId}");
+            return Fail;
+        }
+
+        var config = settings.ProviderOrDefault(preset.Id);
+        var pcm = ReadWavPcm16(wav, out var sampleRate);
+        if (pcm.Length == 0)
+        {
+            Line(lines, "FAIL: WAV vazio ou formato não suportado (esperado PCM 16 kHz mono 16-bit)");
+            return Fail;
+        }
+
+        Line(lines, $"provider={preset.Id} | wav={Path.GetFileName(wav)} | {pcm.Length / 2.0 / sampleRate:0.0}s @ {sampleRate} Hz");
+
+        return RunBlocking(async () =>
+        {
+            ISttProvider provider = preset.Transport switch
+            {
+                SttTransport.SherpaLocal => new SherpaLocalProvider(config, settings.EndpointingMs, settings.SpeechThreshold),
+                SttTransport.VoskLocal => new VoskLocalProvider(config),
+                _ => throw new InvalidOperationException(
+                    $"--test-decode mede apenas provedores locais (recebido {preset.Transport})."),
+            };
+
+            await using var _ = provider;
+            var final = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            provider.FinalText += t => final.TrySetResult(t);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+
+            var carga = System.Diagnostics.Stopwatch.StartNew();
+            await provider.StartAsync(timeout.Token);
+            carga.Stop();
+
+            var frame = 3200; // 100 ms a 16 kHz mono 16-bit
+            var envio = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < pcm.Length; i += frame)
+            {
+                var len = Math.Min(frame, pcm.Length - i);
+                var slice = new byte[len];
+                Array.Copy(pcm, i, slice, 0, len);
+                await provider.PushAsync(slice, timeout.Token);
+            }
+
+            envio.Stop();
+
+            // 1,5 s de silêncio para o endpointing fechar a frase
+            var silencio = new byte[frame];
+            var espera = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < 15; i++)
+            {
+                await provider.PushAsync(silencio, timeout.Token);
+            }
+
+            var aguardado = await Task.WhenAny(final.Task, Task.Delay(TimeSpan.FromSeconds(60)));
+            espera.Stop();
+            await provider.StopAsync(CancellationToken.None);
+
+            if (aguardado != final.Task)
+            {
+                Line(lines, "FAIL: nenhum texto final em 60 s");
+                return Fail;
+            }
+
+            Line(lines, $"carga do modelo: {carga.Elapsed.TotalSeconds:0.0} s");
+            Line(lines, $"tempo do fim da fala ate o texto: {espera.Elapsed.TotalSeconds:0.00} s");
+            Line(lines, $"RTF do pipeline: {espera.Elapsed.TotalSeconds / (pcm.Length / 2.0 / sampleRate):0.000}");
+            Line(lines, "TEXTO: " + final.Task.Result);
+            return Pass;
+        }, lines);
+    }
+
+    private static byte[] ReadWavPcm16(string path, out int sampleRate)
+    {
+        sampleRate = 0;
+        var bytes = File.ReadAllBytes(path);
+        var offset = 0;
+        var length = 0;
+        for (var i = 12; i + 8 <= bytes.Length;)
+        {
+            var id = System.Text.Encoding.ASCII.GetString(bytes, i, 4);
+            var size = BitConverter.ToInt32(bytes, i + 4);
+            if (id == "fmt ")
+            {
+                var format = BitConverter.ToInt16(bytes, i + 8);
+                var channels = BitConverter.ToInt16(bytes, i + 10);
+                var bits = BitConverter.ToInt16(bytes, i + 22);
+                sampleRate = BitConverter.ToInt32(bytes, i + 12);
+                if (format != 1 || channels != 1 || bits != 16 || sampleRate != 16000)
+                {
+                    return Array.Empty<byte>();
+                }
+            }
+            else if (id == "data")
+            {
+                var start = i + 8;
+                length = Math.Min(size, bytes.Length - start);
+                offset = start;
+                break;
+            }
+
+            i += 8 + size + (size % 2);
+        }
+
+        if (length <= 0)
+        {
+            return Array.Empty<byte>();
+        }
+
+        var pcm = new byte[length];
+        Array.Copy(bytes, offset, pcm, 0, length);
+        return pcm;
     }
 
     private static int RunTestNoAudio(List<string> lines)
