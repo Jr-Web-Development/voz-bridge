@@ -106,7 +106,6 @@ public static class TestModes
             SttTransport.XaiStreaming => TestXai(settings, config, keySet, lines),
             SttTransport.OpenAiBatch => TestBatch(config, keySet, lines),
             SttTransport.SherpaLocal => TestParakeet(config, lines),
-            SttTransport.WindowsSpeech => TestWindowsSpeech(config, args, lines),
             _ => TestVosk(config, lines),
         };
     }
@@ -290,61 +289,6 @@ public static class TestModes
             await provider.StopAsync(CancellationToken.None);
             SherpaRecognizerCache.Unload();
             Line(lines, "PASS: Parakeet carregado e áudio de teste processado");
-            return Pass;
-        }, lines);
-    }
-
-    private static int TestWindowsSpeech(ProviderConfig config, string[] args, List<string> lines)
-    {
-        var idiomas = WindowsSpeechProvider.SupportedLanguages();
-        Line(lines, "idiomas instalados no motor do Windows: " + string.Join(", ", idiomas));
-        if (!WindowsSpeechProvider.IsSupported())
-        {
-            Line(lines, "SKIP: nenhum idioma instalado para Windows Speech");
-            return Skip;
-        }
-
-        return RunBlocking(async () =>
-        {
-            await using var provider = new WindowsSpeechProvider(config);
-            var texto = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            provider.FinalText += t => texto.TrySetResult(t);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
-            try
-            {
-                await provider.StartAsync(timeout.Token);
-            }
-            catch (Exception ex)
-            {
-                Line(lines, $"FAIL: {ex.Message}");
-                return Fail;
-            }
-
-            var wav = ReadOption(args, "--wav");
-            if (!string.IsNullOrWhiteSpace(wav) && File.Exists(wav))
-            {
-                Line(lines, $"tocando '{Path.GetFileName(wav)}' nos alto-falantes; o motor vai escutar pelo microfone…");
-                var inicio = DateTimeOffset.Now;
-                using var player = new System.Media.SoundPlayer(wav);
-                player.Play();
-                var aguardado = await Task.WhenAny(texto.Task, Task.Delay(TimeSpan.FromSeconds(25)));
-                if (aguardado == texto.Task)
-                {
-                    var duracao = DateTimeOffset.Now - inicio;
-                    Line(lines, $"texto final em {duracao.TotalSeconds:0.00} s: {texto.Task.Result}");
-                    Line(lines, "PASS (latência do motor do Windows)");
-                    await provider.StopAsync(CancellationToken.None);
-                    return Pass;
-                }
-
-                Line(lines, "FAIL: nenhum texto reconhecido em 25 s (microfone sem eco? volume baixo?)");
-                await provider.StopAsync(CancellationToken.None);
-                return Fail;
-            }
-
-            await Task.Delay(1500, timeout.Token);
-            await provider.StopAsync(CancellationToken.None);
-            Line(lines, "PASS: motor iniciado (use --wav <arquivo> para medir latência com áudio real)");
             return Pass;
         }, lines);
     }

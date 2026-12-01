@@ -390,22 +390,16 @@ Limitações conhecidas:
 - **whisper.cpp**: não usa ONNX Runtime, mas neste CPU fica na ordem de 1–2× o tempo real e a via
   CLI exige WAV em disco; com o Parakeet medido a RTF 0,17 ele deixou de ser necessário.
 
-### Windows Speech (motor do Win+H) — status medido
+### Windows Speech (motor do Win+H) — testado e descartado
 
-O provider existe (`WindowsSpeechProvider`, preset “Windows Speech (pt-BR, instantâneo)”), o motor
-lista **pt-BR** (`SystemSpeechLanguage = pt-BR`), e o teste automatizado agora inicia a sessão
-contínua — mas ele **exige duas coisas** que não são óbvias:
-
-1. **Consentimento de privacidade de fala**: sem `HKCU\Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy\HasAccepted = 1`
-   o Windows recusa com “The speech privacy policy was not accepted”. Isso autoriza fala online
-   (áudio pode ir para a Microsoft) — decisão do usuário.
-2. **Restrição de ditado compilada**: o motor recusa `ContinuousRecognitionSession.StartAsync()`
-   sem uma `SpeechRecognitionTopicConstraint(Dictation)` compilada (`CompileConstraintsAsync`).
-   Sem isso, o erro aparece como HRESULT mascarado (`0x80131501`, mensagem ausente).
-
-Validação automática por alto-falante→microfone **não funciona** aqui: com o WAV tocando, o
-microfone capturou rms 39–60 / pico 166–377 (limiar de fala = 350), ou seja, eco fraco demais.
-A validação real é ditar com o preset `windows` selecionado.
+O provider WinRT (`Windows.Media.SpeechRecognition`) foi implementado, medido e **removido**. O que
+funcionou: consentimento de fala aceito e restrição de ditado compilada destravaram o
+`ContinuousRecognitionSession.StartAsync` (sem isso o erro vem mascarado, `0x80131501`). O que não
+compensou: a sessão contínua **encerra sozinha** por timeout e, no uso real, não entregou texto
+melhor que o Parakeet — mantê-lo custaria um TFM com projeções WinRT, consentimento de fala
+(áudio pode ir para a Microsoft) e um caminho de captura paralelo ao nosso, sem ganho medido.
+Detalhe de plataforma: em app Win32 **não empacotado** o motor pode iniciar e não produzir
+resultados. Código do provider removido; `net10.0-windows` restaurado.
 
 ### O app aprende o meu jeito de falar?
 

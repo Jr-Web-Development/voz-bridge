@@ -178,21 +178,17 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
-        // Windows Speech captura o áudio no próprio motor: abrir nosso microfone seria conflito.
-        if (ProviderPresets.TransportOf(_settings.ProviderId) != SttTransport.WindowsSpeech)
+        try
         {
-            try
-            {
-                _mic.Start();
-            }
-            catch (MicrophoneUnavailableException ex)
-            {
-                await DisposeProviderAsync();
-                SetState(DictationState.Disabled);
-                Notify?.Invoke(ex.Message);
-                _transitioning = false;
-                return;
-            }
+            _mic.Start();
+        }
+        catch (MicrophoneUnavailableException ex)
+        {
+            await DisposeProviderAsync();
+            SetState(DictationState.Disabled);
+            Notify?.Invoke(ex.Message);
+            _transitioning = false;
+            return;
         }
 
         SetState(DictationState.Active);
@@ -367,7 +363,6 @@ public sealed class DictationController : IAsyncDisposable
         return ProviderPresets.TransportOf(_settings.ProviderId) switch
         {
             SttTransport.VoskLocal => new VoskLocalProvider(config),
-            SttTransport.WindowsSpeech => new WindowsSpeechProvider(config),
             SttTransport.SherpaLocal => new SherpaLocalProvider(
                 config,
                 _settings.EndpointingMs,

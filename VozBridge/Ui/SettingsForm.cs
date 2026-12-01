@@ -391,8 +391,7 @@ public sealed class SettingsForm : Form
         var transport = item.Preset.Transport;
         var isVosk = transport == SttTransport.VoskLocal;
         var isSherpa = transport == SttTransport.SherpaLocal;
-        var isWindowsSpeech = transport == SttTransport.WindowsSpeech;
-        var local = isVosk || isSherpa || isWindowsSpeech;
+        var local = isVosk || isSherpa;
 
         _loadingProvider = true;
         _baseUrl.Text = config.BaseUrl;
@@ -409,10 +408,7 @@ public sealed class SettingsForm : Form
             ? "O modelo é baixado uma vez e usado offline."
             : isSherpa
                 ? "Parakeet local: pasta com encoder/decoder/joiner/tokens (640 MB, ONNX int8)."
-                : isWindowsSpeech
-                    ? "Experimental: motor de fala do Windows (Win+H). Exige consentimento de fala e "
-                      + "constraint de ditado; valide com a sua voz."
-                    : "";
+                : "";
         _baseUrl.Enabled = !local;
         _model.Enabled = !local;
         _keyEnv.Enabled = !local;

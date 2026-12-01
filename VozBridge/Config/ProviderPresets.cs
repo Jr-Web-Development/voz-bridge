@@ -8,7 +8,6 @@ public enum SttTransport
     OpenAiBatch,
     VoskLocal,
     SherpaLocal,
-    WindowsSpeech,
 }
 
 public sealed record ProviderPreset(
@@ -99,19 +98,6 @@ public static class ProviderPresets
                 SendPrompt = true,
             }),
         new(
-            "windows",
-            "Windows Speech (pt-BR, instantâneo)",
-            SttTransport.WindowsSpeech,
-            new ProviderConfig
-            {
-                BaseUrl = "",
-                Model = "",
-                KeyEnv = "",
-                Language = "pt-BR",
-                SendPrompt = false,
-                ModelPath = "",
-            }),
-        new(
             "parakeet",
             "Parakeet local (NVIDIA, com pontuação)",
             SttTransport.SherpaLocal,
@@ -146,8 +132,7 @@ public static class ProviderPresets
     public static SttTransport TransportOf(string id) => Get(id)?.Transport ?? SttTransport.XaiStreaming;
 
     public static bool RequiresKey(string id) =>
-        TransportOf(id) is not (SttTransport.VoskLocal or SttTransport.SherpaLocal
-            or SttTransport.WindowsSpeech);
+        TransportOf(id) is not (SttTransport.VoskLocal or SttTransport.SherpaLocal);
 
     public static string DefaultVoskModelPath() =>
         Path.Combine(AppPaths.ModelsDir, VoskModelName);
