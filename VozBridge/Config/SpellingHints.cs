@@ -23,6 +23,19 @@ public static class SpellingHints
         "claude", "gpt", "llm", "stt", "tts", "asr", "nvidia", "openrouter", "opencode", "sandbox", "clipboard",
         "layout", "cache", "script", "scripts", "plugin", "plugins", "app", "apps", "site", "link", "links",
         "email", "login", "logout", "dashboard", "setup", "backup", "download", "upload", "test", "tests",
+        // termos técnicos que aparecem quebrados em duas palavras ou em inglês no meio da fala
+        "cut", "over", "cutover", "rollback", "staging", "prod", "deadline", "sprint", "feature", "release",
+        "review", "version", "hotfix", "backlog", "board", "kanban", "ok", "okay", "app", "online", "offline",
+    };
+
+    /// <summary>Português informal/falado: válido, só não está na lista formal.</summary>
+    private static readonly HashSet<string> InformalPortuguese = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "tava", "tavam", "tá", "tô", "tamo", "né", "néh", "pra", "pro", "pras", "pros", "cê", "vc", "vcs",
+        "tbm", "tb", "pq", "porque", "q", "oq", "beleza", "blz", "aí", "aqui", "tipo", "coisa", "coisas",
+        "cara", "gente", "bora", "vamo", "vou", "tô", "tava", "dá", "dó", "pô", "ih", "ah", "eh", "hmm",
+        "não", "sim", "tudo", "nada", "muito", "pouco", "depois", "antes", "agora", "hoje", "amanhã", "ontem",
+        "fiz", "feito", "fazendo", "falar", "falando", "falei", "olha", "olhei", "viu", "sabe", "sei",
     };
 
     public static string DefaultWordsPath =>
@@ -140,6 +153,7 @@ public static class SpellingHints
         }
 
         var known = new HashSet<string>(TechAllowList, StringComparer.OrdinalIgnoreCase);
+        known.UnionWith(InformalPortuguese);
         if (allowed is not null)
         {
             foreach (var a in allowed)
