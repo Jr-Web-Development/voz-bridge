@@ -339,6 +339,17 @@ Limitações conhecidas:
   em português do Brasil. 2 frase com números 23, 47. Nomes técnicos: Herd, Yazibudit, Vebup,
   Camit."` — nomes próprios erram (o Parakeet não aceita vocabulário), pontuação e números vêm
   certos.
+  **Precisão mista (`run.sh` oficial: encoder int8 + decoder/joiner fp32) — testado, sem ganho:**
+  mesmo áudio de 17,1 s, int8 completo deu decode 4,12 s (RTF 0,241) contra 5,17 s (RTF 0,303) do
+  misto, com texto equivalente (só trocou “2a frase” por “Segunda frase” e errou os mesmos nomes).
+  A mistura é variante de teste do repositório oficial, não padrão: ficamos no **int8 completo**
+  (menor e mais rápido).
+
+  **`bpe.vocab` não é publicado** para o v3 (404 nos repositórios `-int8`, fp32 e no modelo da
+  NVIDIA). O script oficial de export gera esse arquivo com NeMo/Python, então hotwords no
+  Parakeet ficam como **limite conhecido**, não como plano — no app, personalização offline é a
+  aba Correções.
+
   **Vocabulário (hotwords) no Parakeet — medido, não ajuda hoje:** o binding C# expõe
   `HotwordsFile`/`HotwordsScore` e `ModelingUnit`/`BpeVocab` (confirmado por reflexão), mas exige
   `decoding_method = modified_beam_search`. A/B com o mesmo WAV pt-BR e uma lista com
