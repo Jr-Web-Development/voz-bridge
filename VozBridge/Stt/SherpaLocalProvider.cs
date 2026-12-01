@@ -28,7 +28,8 @@ public sealed class SherpaLocalProvider : ISttProvider
     private readonly int _endpointingMs;
     private readonly int _speechThreshold;
 
-    private readonly Channel<float[]> _utterances = Channel.CreateBounded<float[]>(
+    private readonly Channel<(float[] Samples, DateTimeOffset SpeechEndedAt, int AudioMs)> _utterances =
+        Channel.CreateBounded<(float[], DateTimeOffset, int)>(
         new BoundedChannelOptions(8)
         {
             FullMode = BoundedChannelFullMode.Wait,
@@ -42,6 +43,7 @@ public sealed class SherpaLocalProvider : ISttProvider
     private int _speechMs;
     private int _silenceMs;
     private bool _inUtterance;
+    private DateTimeOffset? _lastVoicedAt;
 
     private OfflineRecognizer? _recognizer;
     private Task? _worker;
@@ -240,6 +242,7 @@ public sealed class SherpaLocalProvider : ISttProvider
         {
             _speechMs += durationMs;
             _silenceMs = 0;
+            _lastVoicedAt = DateTimeOffset.Now; // base para medir "delay fala -> texto"
         }
         else
         {
@@ -275,14 +278,16 @@ public sealed class SherpaLocalProvider : ISttProvider
             var dropMs = Math.Max(0, _silenceMs - TailKeepMs);
             var dropBytes = dropMs * Audio.MicrophoneCapture.SampleRate / 1000 * 2;
             var keepBytes = Math.Max(0, _utterance.Count - dropBytes) & ~1;
-            var pcm = _utterance.GetRange(0, Math.Min(keepBytes, _utterance.Count)).ToArray();
+            var pcmBytes = _utterance.GetRange(0, Math.Min(keepBytes, _utterance.Count)).ToArray();
+            var audioMs = pcmBytes.Length / 2 * 1000 / Audio.MicrophoneCapture.SampleRate;
+            var pcm = pcmBytes;
             var samples = new float[pcm.Length / 2];
             for (var i = 0; i < samples.Length; i++)
             {
                 samples[i] = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8)) / 32768f;
             }
 
-            if (!_utterances.Writer.TryWrite(samples))
+            if (!_utterances.Writer.TryWrite((samples, _lastVoicedAt ?? DateTimeOffset.Now, audioMs)))
             {
                 Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
             }
@@ -302,9 +307,12 @@ public sealed class SherpaLocalProvider : ISttProvider
         {
             while (await _utterances.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
             {
-                while (_utterances.Reader.TryRead(out var samples))
+                while (_utterances.Reader.TryRead(out var item))
                 {
-                    var text = await Task.Run(() => Decode(recognizer, samples), ct).ConfigureAwait(false);
+                    var text = await Task.Run(() => Decode(recognizer, item.Samples), ct).ConfigureAwait(false);
+                    var atraso = (DateTimeOffset.Now - item.SpeechEndedAt).TotalMilliseconds;
+                    Diagnostics.Log.Info(
+                        $"Delay fala->texto: {atraso:0} ms (áudio {item.AudioMs} ms, threads={DesiredThreads}).");
                     if (!string.IsNullOrWhiteSpace(text))
                     {
                         FinalText?.Invoke(text);

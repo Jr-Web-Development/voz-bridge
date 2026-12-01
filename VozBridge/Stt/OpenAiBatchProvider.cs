@@ -41,6 +41,7 @@ public sealed class OpenAiBatchProvider : ISttProvider
     private int _speechMs;
     private int _silenceMs;
     private bool _inUtterance;
+    private DateTimeOffset? _lastVoicedAt;
 
     private HttpClient? _http;
     private Task? _worker;
@@ -146,6 +147,7 @@ public sealed class OpenAiBatchProvider : ISttProvider
         {
             _speechMs += durationMs;
             _silenceMs = 0;
+            _lastVoicedAt = DateTimeOffset.Now;
         }
         else
         {
@@ -285,6 +287,12 @@ public sealed class OpenAiBatchProvider : ISttProvider
         Diagnostics.Log.Info(
             $"Transcrição {Id}: {sw.Elapsed.TotalSeconds:0.00} s para {audioSeconds:0.0} s de áudio "
             + $"(RTF {(audioSeconds > 0 ? sw.Elapsed.TotalSeconds / audioSeconds : 0):0.00}, HTTP {result.Status}).");
+        if (_lastVoicedAt is not null)
+        {
+            Diagnostics.Log.Info(
+                $"Delay fala->texto: {(DateTimeOffset.Now - _lastVoicedAt.Value).TotalMilliseconds:0} ms "
+                + $"(áudio {audioSeconds * 1000:0} ms).");
+        }
 
         if (result.Status == 401)
         {
