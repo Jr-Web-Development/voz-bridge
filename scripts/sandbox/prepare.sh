@@ -19,7 +19,7 @@ if [ ! -f "$SRC/VozBridge.exe" ]; then
   exit 1
 fi
 
-WINUSER_DIR=/mnt/c/Users/junio
+WINUSER_DIR=/mnt/c/Users/${WINUSER:-<usuario>}   # ajuste para o usuário do Windows
 DEST="$WINUSER_DIR/AppData/Local/Temp/VozBridge-sandbox"
 
 echo "== copiando $SRC -> $DEST =="

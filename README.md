@@ -58,8 +58,8 @@ Copie a pasta (`dist/` ou `dist-single/`) para um caminho local, por exemplo
 Pelo PowerShell, a partir do WSL:
 
 ```powershell
-# atenção: troque Ubuntu-24.04 pelo nome da sua distro (wsl -l -q)
-$exe = '\\wsl.localhost\Ubuntu-24.04\home\junio\projetos\voz-bridge\dist-single\VozBridge.exe'
+# troque <sua-distro> pelo nome da sua (wsl -l -q)
+$exe = '\\wsl.localhost\<sua-distro>\home\<usuario>\projetos\voz-bridge\dist-single\VozBridge.exe'
 
 # PowerShell NÃO espera apps de subsistema GUI com "&"; use Start-Process
 Start-Process -FilePath $exe -Wait -PassThru | Select-Object ExitCode
@@ -513,6 +513,20 @@ teste o microfone no host ou em outro PC. O Sandbox é descartável (configuraç
 ao host) e as chaves de API não são herdadas — defina-as num `cmd` de dentro do Sandbox.
 Alternativa equivalente: rodar `dist/` numa máquina Windows sem SAC, ou assinar com certificado de
 CA com reputação reconhecida (autoassinado não resolve).
+
+## Contribuindo
+
+Contribuições são bem-vindas: abra uma issue descrevendo o caso (provedor, idioma, atalho, erro) ou
+um pull request pequeno e focado. O que mais ajuda hoje:
+
+- **Novos provedores** de STT que falem OpenAI-compatible (`/audio/transcriptions`) — já existe base
+  em `Stt/OpenAiBatchProvider.cs` e `Config/ProviderPresets.cs`.
+- **Correções e termos em português** que melhoram o dia a dia (`Correções`/`Vocabulário` na UI).
+- **Testes de runtime**: relatos de latência/precisão com modelo + máquina + áudio.
+
+Antes do PR: `bash scripts/build.sh` precisa terminar sem erro e os modos de teste
+(`--test-connection`, `--test-mic`, `--test-no-audio`) devem continuar passando. O projeto é
+Windows/WSL-only (WinForms + P/Invoke), licenciado em MIT.
 
 ## Privacidade
 
