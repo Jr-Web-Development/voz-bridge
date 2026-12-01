@@ -353,6 +353,11 @@ treino. O que existe — e funciona — são dois mecanismos explícitos:
 | Vocabulário no **Vosk local** | — | **não tem efeito**: o modelo offline ignora termos; use Correções |
 | Vocabulário no **Parakeet** | — | exposto no binding, mas **sem efeito medido** neste modelo (ver acima) |
 
+Exemplo real (erros medidos nos testes com o Parakeet, já cadastrados nesta instalação):
+`Voz Bride/Vós-Bride/vozbride → VozBridge`, `Erd/Erdra → Herdr`, `Azibudit/Yazibudit → EasyBudget`,
+`Vebup/Vebok/Veboq/Vibok → webhook`, `Camit/Kamid/Kamita → commit`, `Nilmaros/Nómarus → números`.
+São regras de palavra inteira: `Erdogan`, `vebupzinho` e `Camitinho` **não** são alterados (verificado).
+
 Exemplo prático: se o modelo escreve sempre “céu” quando você diz “seu” em uma frase técnica,
 cadastre `céu → seu` em Correções; se aparecem nomes próprios errados, cadastre-os no Vocabulário
 (em provedor de nuvem) e a taxa de acerto sobe.
