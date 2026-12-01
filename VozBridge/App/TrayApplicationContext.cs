@@ -79,6 +79,13 @@ public sealed class TrayApplicationContext : ApplicationContext
         _flushTimer.Start();
 
         UpdateTray();
+
+        // Se o provedor é o Parakeet local, carrega o modelo já no início (custo: ~750 MB de RAM)
+        // para o primeiro F9 não pagar 7–14 s. Em nuvem nada é carregado.
+        if (ProviderPresets.TransportOf(_settings.ProviderId) == SttTransport.SherpaLocal)
+        {
+            Stt.SherpaLocalProvider.PreloadInBackground(_settings.ProviderOrDefault(_settings.ProviderId));
+        }
     }
 
     private void BuildMenu()
