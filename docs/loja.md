@@ -54,7 +54,9 @@ ditado, voz, transcrição, português, speech-to-text, produtividade, acessibil
 
 ## Capturas de tela (mínimo 1, 1366x768 ou maior)
 
-Geradas pelo próprio app (`VozBridge.exe --capture-ui --out docs/capturas`), todas acima de 1366x768:
+Geradas pelo próprio app (`VozBridge.exe --capture-ui --out docs/capturas`), todas acima de 1366x768.
+As capturas usam um **perfil demo** (correções e termos fictícios, caminho de modelo genérico) —
+nunca o `settings.json` real de quem capturou.
 
 | Arquivo | Conteúdo |
 |---|---|

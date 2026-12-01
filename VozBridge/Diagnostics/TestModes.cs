@@ -524,7 +524,9 @@ public static class TestModes
 
         try
         {
-            var settings = new SettingsStore().Load();
+            // Perfil DEMO: as capturas vão para a Store pública — nunca usar o settings.json real
+            // (correções pessoais e caminhos com o nome do usuário vazariam).
+            var settings = DemoProfile();
             // A Store exige capturas de no mínimo 1366x768.
             // folga para que a ÁREA da aba (que perde bordas/cabeçalho) fique >= 1366x768
             var largura = 1400;
@@ -578,6 +580,29 @@ public static class TestModes
             Line(lines, $"FAIL: {ex.Message}");
             return Fail;
         }
+    }
+
+    /// <summary>Configuração fictícia e neutra, só para as capturas da Store.</summary>
+    private static AppSettings DemoProfile()
+    {
+        var settings = new AppSettings();
+        settings.ProviderId = "parakeet";
+        settings.Corrections = new List<CorrectionRule>
+        {
+            new() { From = "webhok", To = "webhook" },
+            new() { From = "comit", To = "commit" },
+            new() { From = "deploye", To = "deploy" },
+            new() { From = "repositorio", To = "repositório" },
+        };
+        settings.Terms = new List<string>
+        {
+            "GitHub", "webhook", "commit", "branch", "pull request", "deploy", "terminal", "API",
+        };
+
+        var cfg = settings.ProviderOrDefault("parakeet");
+        cfg.ModelPath = @"C:\Modelos\parakeet-tdt-0.6b-v3";
+        settings.Providers["parakeet"] = cfg;
+        return settings;
     }
 
     private static System.Windows.Forms.TabControl? FindTabControl(System.Windows.Forms.Control root)
