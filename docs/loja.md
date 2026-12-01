@@ -51,10 +51,18 @@ Produtividade > Ferramentas do sistema  /  Utilitários e ferramentas
 ditado, voz, transcrição, português, speech-to-text, produtividade, acessibilidade, offline
 
 ## Capturas de tela (mínimo 1, 1366x768 ou maior)
-1. Menu da bandeja com o estado "Ditado ativo"
-2. Configurações → Geral (atalho, colagem, segmentação)
-3. Configurações → Correções (vocabulário e correções)
-4. Texto inserido no Notepad após F9 (antes/depois)
+
+Geradas pelo próprio app (`VozBridge.exe --capture-ui --out docs/capturas`), todas acima de 1366x768:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `docs/capturas/configuracoes-1-geral.png` | aba Geral: atalho, colagem, pausa e segmentação |
+| `docs/capturas/configuracoes-2-provedor.png` | aba Provedor: Parakeet local + download do modelo |
+| `docs/capturas/configuracoes-3-vocabulario.png` | vocabulário (termos e sugestões) |
+| `docs/capturas/configuracoes-4-correcoes.png` | correções palavra-a-palavra |
+| `docs/capturas/primeira-execucao.png` | assistente de primeira execução (sem chave de API) |
+
+Falta uma captura **do uso real** (texto colado no Notepad após F9) — essa precisa do app ditando.
 
 ## URL de privacidade
 https://github.com/Jr-Web-Development/voz-bridge/blob/main/docs/privacidade.md

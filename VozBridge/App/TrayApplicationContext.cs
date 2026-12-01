@@ -85,7 +85,13 @@ public sealed class TrayApplicationContext : ApplicationContext
         if (ProviderPresets.TransportOf(_settings.ProviderId) == SttTransport.SherpaLocal)
         {
             var cfg = _settings.ProviderOrDefault(_settings.ProviderId);
-            if (!Stt.SherpaLocalProvider.ValidateModel(Stt.SherpaLocalProvider.ResolvedModelPath(cfg), out _))
+            if (!Stt.SherpaLocalProvider.ValidateModel(Stt.SherpaLocalProvider.ResolvedModelPath(cfg), out _)
+                && !_settings.FirstRunShown)
+            {
+                // Usuário leigo (instalação pela Store): assistente com download em um clique.
+                ShowFirstRunWizard(Stt.SherpaLocalProvider.ResolvedModelPath(cfg));
+            }
+            else if (!Stt.SherpaLocalProvider.ValidateModel(Stt.SherpaLocalProvider.ResolvedModelPath(cfg), out _))
             {
                 // Primeira execução (típico de instalação pela Store): o modelo de 640 MB não vem
                 // no pacote. Avisa uma vez e deixa o download no botão da aba Provedor.
@@ -102,6 +108,26 @@ public sealed class TrayApplicationContext : ApplicationContext
             {
                 Stt.SherpaLocalProvider.PreloadInBackground(cfg);
             }
+        }
+    }
+
+    private void ShowFirstRunWizard(string modelDir)
+    {
+        using var form = new Ui.FirstRunForm(modelDir);
+        var result = form.ShowDialog();
+        _settings.FirstRunShown = true;
+        try
+        {
+            _store.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao salvar o estado da primeira execução", ex);
+        }
+
+        if (result == DialogResult.OK && form.ModeloBaixado)
+        {
+            Stt.SherpaLocalProvider.PreloadInBackground(_settings.ProviderOrDefault(_settings.ProviderId));
         }
     }
 

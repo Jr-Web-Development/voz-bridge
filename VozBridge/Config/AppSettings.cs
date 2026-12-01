@@ -55,6 +55,9 @@ public sealed class AppSettings
 
     public float VadThreshold { get; set; } = 0.3f;
 
+    /// <summary>Assistente de primeira execução já foi mostrado (não repetir a cada abertura).</summary>
+    public bool FirstRunShown { get; set; }
+
     /// <summary>Aplica sugestões de grafia automaticamente (só erros de 1 letra, ≥5 letras).</summary>
     public bool AutoApplySuggestions { get; set; }
     public List<string> Terms { get; set; } = new();
@@ -83,6 +86,7 @@ public sealed class AppSettings
         SpeechThreshold = SpeechThreshold,
         UseSileroVad = UseSileroVad,
         VadThreshold = VadThreshold,
+        FirstRunShown = FirstRunShown,
         AutoApplySuggestions = AutoApplySuggestions,
         Terms = Terms.ToList(),
         Corrections = Corrections.Select(c => c.Clone()).ToList(),

@@ -41,6 +41,7 @@ public static class TestModes
             "--test-no-audio" => RunTestNoAudio(lines),
             "--test-decode" => RunTestDecode(args, lines),
             "--test-download" => RunTestDownload(args, lines),
+            "--capture-ui" => RunCaptureUi(args, lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -477,6 +478,113 @@ public static class TestModes
             Line(lines, $"FAIL: {ex.Message}");
             return Fail;
         }
+    }
+
+    /// <summary>
+    /// Gera capturas de tela reais das janelas para a listagem da Store (sem depender de
+    /// interação humana): Configurações em cada aba + assistente de primeira execução.
+    /// </summary>
+    private static int RunCaptureUi(string[] args, List<string> lines)
+    {
+        var outDir = ReadOption(args, "--out") ?? Path.Combine(AppPaths.ModelsDir, "..", "capturas");
+        outDir = Path.GetFullPath(outDir);
+        Directory.CreateDirectory(outDir);
+
+        System.Windows.Forms.Application.EnableVisualStyles();
+        System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
+
+        try
+        {
+            var settings = new SettingsStore().Load();
+            // A Store exige capturas de no mínimo 1366x768.
+            // folga para que a ÁREA da aba (que perde bordas/cabeçalho) fique >= 1366x768
+            var largura = 1400;
+            var altura = 860;
+            using (var form = new Ui.SettingsForm(settings, _ => (true, null)))
+            {
+                form.ClientSize = new Size(largura, altura);
+                form.Show();
+                System.Windows.Forms.Application.DoEvents();
+                form.ClientSize = new Size(largura, altura);
+                System.Windows.Forms.Application.DoEvents();
+                var tabs = FindTabControl(form);
+                if (tabs is null)
+                {
+                    Line(lines, "FAIL: TabControl não encontrado");
+                    return Fail;
+                }
+
+                for (var i = 0; i < tabs.TabPages.Count; i++)
+                {
+                    tabs.SelectedIndex = i;
+                    System.Windows.Forms.Application.DoEvents();
+                    var page = tabs.TabPages[i];
+                    var nome = $"configuracoes-{i + 1}-{Slug(page.Text)}.png";
+                    SaveBitmap(page, Path.Combine(outDir, nome));
+                    Line(lines, $"  {nome}");
+                }
+
+                var janela = $"configuracoes-janela.png";
+                SaveBitmap(form, Path.Combine(outDir, janela));
+                Line(lines, $"  {janela}");
+                form.Close();
+            }
+
+            using (var wizard = new Ui.FirstRunForm(ProviderPresets.DefaultParakeetModelPath()))
+            {
+                wizard.ClientSize = new Size(largura, altura);
+                wizard.Show();
+                System.Windows.Forms.Application.DoEvents();
+                wizard.ClientSize = new Size(largura, altura);
+                System.Windows.Forms.Application.DoEvents();
+                SaveBitmap(wizard, Path.Combine(outDir, "primeira-execucao.png"));
+                Line(lines, "  primeira-execucao.png");
+                wizard.Close();
+            }
+
+            Line(lines, $"PASS: capturas em {outDir}");
+            return Pass;
+        }
+        catch (Exception ex)
+        {
+            Line(lines, $"FAIL: {ex.Message}");
+            return Fail;
+        }
+    }
+
+    private static System.Windows.Forms.TabControl? FindTabControl(System.Windows.Forms.Control root)
+    {
+        foreach (System.Windows.Forms.Control child in root.Controls)
+        {
+            if (child is System.Windows.Forms.TabControl tabs)
+            {
+                return tabs;
+            }
+
+            var found = FindTabControl(child);
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private static void SaveBitmap(System.Windows.Forms.Control control, string path)
+    {
+        using var bitmap = new System.Drawing.Bitmap(control.Width, control.Height);
+        control.DrawToBitmap(bitmap, new System.Drawing.Rectangle(0, 0, control.Width, control.Height));
+        bitmap.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+    }
+
+    private static string Slug(string text)
+    {
+        var chars = text.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+                        != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .ToArray();
+        return new string(chars).Replace(' ', '-').ToLowerInvariant();
     }
 
     private static int RunTestDecode(string[] args, List<string> lines)
