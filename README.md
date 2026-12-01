@@ -339,6 +339,23 @@ Limitações conhecidas:
   em português do Brasil. 2 frase com números 23, 47. Nomes técnicos: Herd, Yazibudit, Vebup,
   Camit."` — nomes próprios erram (o Parakeet não aceita vocabulário), pontuação e números vêm
   certos.
+  **Latência medida por tamanho de frase** (mesmo processo, int8, 6 threads, i7-8565U com carga):
+
+  | Áudio | Decode | RTF |
+  |---|---|---|
+  | 2 s | 0,74 s | 0,37 |
+  | 4 s | 1,39 s | 0,35 |
+  | 6 s | 2,80 s | 0,47 |
+  | 8 s | 4,08 s | 0,51 |
+  | 12 s | 4,57 s | 0,38 |
+  | 17 s | 5,25 s | 0,31 |
+
+  **Chunking piora:** os mesmos 17,1 s decodificados inteiros levam 3,92 s; em blocos de 10 s + 7 s
+  levam **8,16 s** e o texto sai corrompido (“23, 45. 7.” em vez de “23, 47”). O transducer offline
+  tem custo fixo por chamada, então cortar áudio multiplica o custo. Streaming só existe para
+  modelos **em inglês** (`parakeet-unified-en-0.6b-int8-streaming-240/560/1120ms`), e GGML é do
+  whisper.cpp (não roda Parakeet); CoreML é macOS.
+
   **Precisão mista (`run.sh` oficial: encoder int8 + decoder/joiner fp32) — testado, sem ganho:**
   mesmo áudio de 17,1 s, int8 completo deu decode 4,12 s (RTF 0,241) contra 5,17 s (RTF 0,303) do
   misto, com texto equivalente (só trocou “2a frase” por “Segunda frase” e errou os mesmos nomes).
