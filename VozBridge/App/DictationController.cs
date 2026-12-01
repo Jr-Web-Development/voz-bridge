@@ -320,7 +320,13 @@ public sealed class DictationController : IAsyncDisposable
         var pasted = await _queue.PasteForForegroundAsync(hwnd, _settings.PasteChord);
         if (pasted > 0)
         {
+            // Antes isso só aparecia em balão: sem linha no log não dava para provar o flush.
+            Diagnostics.Log.Info($"Fila escoada: {pasted} texto(s) colado(s) em '{NativeMethods.WindowTitle(hwnd)}' (restam {_queue.Count}).");
             Notify?.Invoke($"{pasted} texto(s) colado(s).");
+        }
+        else
+        {
+            Diagnostics.Log.Info($"Fila não colada para '{NativeMethods.WindowTitle(hwnd)}' (nenhum item desse alvo ou inserção falhou).");
         }
 
         StateChanged?.Invoke();
