@@ -252,6 +252,19 @@ Limitações conhecidas:
   | `fish-audio/transcribe-1` / `-1-pro` | Fish Audio | 0,0001 |
   | `microsoft/mai-transcribe-1.5` / `2` | Microsoft AI | 0,36 / 0,1 (unidade diferente — confira) |
 
+  **Preço real medido (não use `pricing.prompt` como US$/s).** Cada resposta de transcrição do
+  OpenRouter traz `usage.cost`; medindo com o mesmo áudio de 17,1 s e o mesmo prompt, o custo real
+  foi **5 a 20× maior** que `pricing.prompt × 3600`:
+
+  | Modelo | `pricing.prompt`×3600 | **custo real (usage.cost)** | Latência |
+  |---|---|---|---|
+  | `openai/gpt-4o-transcribe` | US$ 0,009/h | **US$ 0,178/h** | 1,8 s |
+  | `openai/gpt-4o-mini-transcribe` | US$ 0,005/h | **US$ 0,096/h** | 1,9 s |
+  | `google/gemini-3.5-transcribe` | US$ 0,007/h | **US$ 0,296/h** | 3,2 s |
+  | `openai/whisper-large-v3-turbo` (rota padrão) | US$ 0,012/h | **US$ 0,040/h** | 1,6 s |
+  | `nvidia/nemotron-3.5-asr-streaming…` | US$ 0,012/h | **US$ 0,012/h** | 1,9 s |
+  | **Groq direto** (fora do OpenRouter) | US$ 0,04/h (publicado) | cota grátis; US$ 0,04/h no pago | **0,65 s** |
+
   Sobre preço: o payload do OpenRouter só traz `pricing.prompt`, sem informar quantos tokens de
   áudio existem por segundo. Onde o valor confere com a tabela pública do provedor, a unidade é
   **US$ por segundo de áudio** (`whisper-1` = 0,0001/s = US$ 0,006/min; `deepgram/nova-3` =
