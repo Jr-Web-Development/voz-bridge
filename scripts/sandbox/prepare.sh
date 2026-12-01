@@ -24,8 +24,15 @@ if [ -z "${WINUSER_DIR:-}" ] && [ -n "${WINUSER:-}" ]; then
   WINUSER_DIR="/mnt/c/Users/$WINUSER"
 fi
 if [ -z "${WINUSER_DIR:-}" ]; then
-  _profile="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | head -n1)"
-  if [ -n "$_profile" ] && command -v wslpath >/dev/null 2>&1; then
+  # PowerShell do Windows (caminho absoluto: cmd.exe/powershell.exe podem não estar no PATH do WSL)
+  _ps="/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+  if [ -x "$_ps" ]; then
+    _profile="$("$_ps" -NoProfile -Command '$env:USERPROFILE' 2>/dev/null | tr -d '\r' | head -n1)"
+  fi
+  if [ -z "${_profile:-}" ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
+    _profile="$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r' | tail -n1)"
+  fi
+  if [ -n "${_profile:-}" ] && command -v wslpath >/dev/null 2>&1; then
     WINUSER_DIR="$(wslpath -u "$_profile" 2>/dev/null || true)"
   fi
 fi
