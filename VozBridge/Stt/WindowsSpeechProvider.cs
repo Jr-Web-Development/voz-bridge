@@ -15,6 +15,8 @@ public sealed class WindowsSpeechProvider : ISttProvider
     private SpeechRecognizer? _recognizer;
     private TaskCompletionSource<bool>? _stopped;
     private volatile bool _running;
+    private volatile bool _wantRunning;
+    private int _restarts;
     private bool _disposed;
 
     public WindowsSpeechProvider(ProviderConfig config) => _config = config;
@@ -48,6 +50,12 @@ public sealed class WindowsSpeechProvider : ISttProvider
             _recognizer = new SpeechRecognizer(new Language(LanguageTag));
 
             // Ditado livre exige uma restrição de tópico compilada; sem isso o motor recusa o start.
+            // Sem isso a sessão contínua morre em ~5 s de silêncio (InitialSilenceTimeout padrão),
+            // e o usuário aperta F9, demora a falar e o motor já encerrou.
+            _recognizer.Timeouts.InitialSilenceTimeout = TimeSpan.FromMinutes(5);
+            _recognizer.Timeouts.BabbleTimeout = TimeSpan.FromMinutes(5);
+            _recognizer.Timeouts.EndSilenceTimeout = TimeSpan.FromSeconds(1);
+
             _recognizer.Constraints.Add(
                 new SpeechRecognitionTopicConstraint(SpeechRecognitionScenario.Dictation, "dictation"));
             var compilacao = await _recognizer.CompileConstraintsAsync();
@@ -59,6 +67,8 @@ public sealed class WindowsSpeechProvider : ISttProvider
 
             _recognizer.ContinuousRecognitionSession.ResultGenerated += OnResultGenerated;
             _recognizer.ContinuousRecognitionSession.Completed += OnCompleted;
+            _wantRunning = true;
+            _restarts = 0;
             await _recognizer.ContinuousRecognitionSession.StartAsync();
             _running = true;
             Diagnostics.Log.Info(
@@ -101,6 +111,26 @@ public sealed class WindowsSpeechProvider : ISttProvider
     private void OnCompleted(SpeechContinuousRecognitionSession sender, SpeechContinuousRecognitionCompletedEventArgs args)
     {
         _running = false;
+
+        if (_wantRunning && args.Status == SpeechRecognitionResultStatus.TimeoutExceeded)
+        {
+            // Sessão contínua do Windows expira sozinha; enquanto o ditado está ligado, reinicia.
+            if (_restarts >= 30)
+            {
+                Diagnostics.Log.Error($"Windows Speech reiniciou 30 vezes ({args.Status}); desistindo.");
+                Error?.Invoke(new SttError(
+                    $"Motor de fala do Windows encerrou repetidamente ({args.Status}).", true));
+                _stopped?.TrySetResult(true);
+                return;
+            }
+
+            _restarts++;
+            Diagnostics.Log.Info(
+                $"Windows Speech encerrou ({args.Status}); reiniciando sessão (tentativa {_restarts}).");
+            _ = RestartSessionAsync();
+            return;
+        }
+
         if (args.Status != SpeechRecognitionResultStatus.Success)
         {
             Diagnostics.Log.Info($"Windows Speech encerrado com status {args.Status}.");
@@ -108,6 +138,26 @@ public sealed class WindowsSpeechProvider : ISttProvider
         }
 
         _stopped?.TrySetResult(true);
+    }
+
+    private async Task RestartSessionAsync()
+    {
+        try
+        {
+            await Task.Delay(150).ConfigureAwait(false);
+            var recognizer = _recognizer;
+            if (!_wantRunning || recognizer is null)
+            {
+                return;
+            }
+
+            await recognizer.ContinuousRecognitionSession.StartAsync();
+            _running = true;
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao reiniciar a sessão do Windows Speech", ex);
+        }
     }
 
     /// <summary>Nada a fazer: o áudio é capturado pelo próprio motor do Windows.</summary>
@@ -121,6 +171,7 @@ public sealed class WindowsSpeechProvider : ISttProvider
             return;
         }
 
+        _wantRunning = false;
         _stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
