@@ -366,7 +366,9 @@ public sealed class DictationController : IAsyncDisposable
             SttTransport.SherpaLocal => new SherpaLocalProvider(
                 config,
                 _settings.EndpointingMs,
-                _settings.SpeechThreshold),
+                _settings.SpeechThreshold,
+                _settings.UseSileroVad,
+                _settings.VadThreshold),
             SttTransport.OpenAiBatch => new OpenAiBatchProvider(
                 _settings.ProviderId,
                 config,

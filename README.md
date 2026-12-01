@@ -408,6 +408,15 @@ como promessa. O que é estável: RMS @400 **mutila palavra**; VAD não.
 
 ### Medição com voz real (Herdr, pt-BR, i7-8565U)
 
+> **O que o número mede:** `Delay fala->texto` conta do **último quadro com fala detectada** até o
+> texto pronto — ou seja, endpointing + inferência. Não inclui o tempo em que você ficou falando.
+> Então "0,91 s" é a espera **depois** da última palavra, não o tempo total desde o início da frase.
+> As colunas somam: pausa final + decode + inserção.
+
+> **Ressalva de origem:** estas medições foram feitas com a segmentação **RMS** (antes de o VAD
+> chegar ao fluxo do F9). O A/B abaixo, com VAD, é do harness. Repetir com VAD no F9 é o próximo
+> número a coletar.
+
 Log do app durante ditado normal (`Delay fala->texto` + `etapa de inserção`):
 
 | Áudio | Fala→texto | Inserção | Total sentido |

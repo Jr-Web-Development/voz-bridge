@@ -39,19 +39,21 @@ public sealed class AppSettings
     public const int MinEndpointingMs = 250;
     public const int MaxEndpointingMs = 1500;
     public const int MinSpeechThreshold = 100;
+    public const float MinVadThreshold = 0.05f;
+    public const float MaxVadThreshold = 0.95f;
     public const int MaxSpeechThreshold = 2000;
     public const string EmergencyHotkey = "Ctrl+Shift+F9";
 
     public string ProviderId { get; set; } = "xai";
     public string PrimaryHotkey { get; set; } = "F9";
     public string PasteChord { get; set; } = "Ctrl+V";
-    public int EndpointingMs { get; set; } = 600;
+    public int EndpointingMs { get; set; } = 300;
     public int SpeechThreshold { get; set; } = 350;
 
     /// <summary>Segmentação por Silero VAD (melhor que RMS em ruído e habilita endpointing curto).</summary>
     public bool UseSileroVad { get; set; } = true;
 
-    public float VadThreshold { get; set; } = 0.5f;
+    public float VadThreshold { get; set; } = 0.3f;
 
     /// <summary>Aplica sugestões de grafia automaticamente (só erros de 1 letra, ≥5 letras).</summary>
     public bool AutoApplySuggestions { get; set; }
@@ -94,6 +96,7 @@ public sealed class AppSettings
         PasteChord = PasteChord == "Ctrl+Shift+V" ? "Ctrl+Shift+V" : "Ctrl+V";
         EndpointingMs = Math.Clamp(EndpointingMs, MinEndpointingMs, MaxEndpointingMs);
         SpeechThreshold = Math.Clamp(SpeechThreshold, MinSpeechThreshold, MaxSpeechThreshold);
+        VadThreshold = Math.Clamp(VadThreshold, MinVadThreshold, MaxVadThreshold);
         ProviderId = string.IsNullOrWhiteSpace(ProviderId) ? "xai" : ProviderId.Trim();
 
         Terms = TextNormalizer.NormalizeTerms(Terms).Terms;
