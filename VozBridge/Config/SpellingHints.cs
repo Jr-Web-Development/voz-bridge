@@ -26,6 +26,7 @@ public static class SpellingHints
         // termos técnicos que aparecem quebrados em duas palavras ou em inglês no meio da fala
         "cut", "over", "cutover", "rollback", "staging", "prod", "deadline", "sprint", "feature", "release",
         "review", "version", "hotfix", "backlog", "board", "kanban", "ok", "okay", "app", "online", "offline",
+        "harness", "harnesses", "todo",
     };
 
     /// <summary>Português informal/falado: válido, só não está na lista formal.</summary>
