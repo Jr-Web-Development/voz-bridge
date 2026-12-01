@@ -256,6 +256,8 @@ public sealed class OpenAiBatchProvider : ISttProvider
         var wav = WavEncoder.ToWav(pcm, Audio.MicrophoneCapture.SampleRate, Audio.MicrophoneCapture.Channels, 16);
         var prompt = BuildPrompt();
 
+        var audioSeconds = pcm.Length / 2.0 / Audio.MicrophoneCapture.SampleRate;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         (int Status, string Body) result;
         try
         {
@@ -272,6 +274,11 @@ public sealed class OpenAiBatchProvider : ISttProvider
             Error?.Invoke(new SttError($"Falha de rede na transcrição: {ex.Message}", false));
             return;
         }
+
+        sw.Stop();
+        Diagnostics.Log.Info(
+            $"Transcrição {Id}: {sw.Elapsed.TotalSeconds:0.00} s para {audioSeconds:0.0} s de áudio "
+            + $"(RTF {(audioSeconds > 0 ? sw.Elapsed.TotalSeconds / audioSeconds : 0):0.00}, HTTP {result.Status}).");
 
         if (result.Status == 401)
         {
