@@ -381,7 +381,9 @@ public sealed class DictationController : IAsyncDisposable
         var previous = _lastHwnd == target.Value.Hwnd ? _lastInserted : null;
         var text = TextNormalizer.WithSeparation(normalized, previous);
 
-        if (target.Value.IsForeground() && _inserter.TryInsert(text, target.Value.Hwnd, _settings.PasteChord))
+        // Sem pré-checagem de foco: TryInsert já valida o foco primeiro e registra o motivo da
+        // falha (LastFailure), evitando curto-circuito que apagava a causa no log.
+        if (_inserter.TryInsert(text, target.Value.Hwnd, _settings.PasteChord))
         {
             _lastHwnd = target.Value.Hwnd;
             _lastInserted = text;
@@ -393,13 +395,7 @@ public sealed class DictationController : IAsyncDisposable
 
         // Quando o alvo não está em foco nem chamamos TryInsert (curto-circuito), então LastFailure
         // fica nulo e o log dizia "motivo desconhecido": aqui o motivo é explícito.
-        var reason = _inserter.LastFailure;
-        if (reason is null && !target.Value.IsForeground())
-        {
-            reason = "a janela de destino não está em foco";
-        }
-
-        reason ??= "motivo desconhecido";
+        var reason = _inserter.LastFailure ?? "motivo desconhecido";
         Diagnostics.Log.Info($"Inserção não feita ({reason}); texto enfileirado para '{target.Value.Title}'.");
         _queue.Enqueue(text, target.Value);
         SetState(_state);
