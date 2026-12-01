@@ -421,7 +421,20 @@ public sealed class DictationController : IAsyncDisposable
             _unknownWords[word] = _unknownWords.TryGetValue(word, out var n) ? n + 1 : 1;
         }
 
-        Diagnostics.Log.Info($"Palavras fora do dicionário pt-BR: {string.Join(", ", unknown)}");
+        // Mostra a sugestão de grafia quando existir (ex.: Tudu -> tudo), para o usuário só
+        // confirmar em vez de digitar a correção.
+        var detalhes = unknown.Select(w =>
+        {
+            var sugestao = SpellingHints.SuggestClosest(w);
+            if (sugestao is null)
+            {
+                return w;
+            }
+
+            // 4 letras é palpite fraco: sinaliza como "talvez" em vez de afirmar.
+            return w.Length <= 4 ? $"{w} (talvez: {sugestao})" : $"{w} (sugestão: {sugestao})";
+        });
+        Diagnostics.Log.Info($"Palavras fora do dicionário pt-BR: {string.Join(", ", detalhes)}");
     }
 
     public IReadOnlyDictionary<string, int> UnknownWordSummary => _unknownWords;
