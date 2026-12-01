@@ -126,8 +126,8 @@ public sealed class SherpaLocalProvider : ISttProvider
             // Cache: cada F9 cria um provider novo, e recarregar 640 MB custaria ~8 s por ditado.
             _recognizer = SherpaRecognizerCache.Get(path, threads, out var cacheHit);
             Diagnostics.Log.Info(cacheHit
-                ? "Parakeet reaproveitado do cache."
-                : "Parakeet carregado do disco.");
+                ? $"Parakeet reaproveitado do cache (threads={threads})."
+                : $"Parakeet carregado do disco (threads={threads}).");
         }
         catch (Exception ex)
         {
