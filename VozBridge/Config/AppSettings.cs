@@ -47,6 +47,9 @@ public sealed class AppSettings
     public string PasteChord { get; set; } = "Ctrl+V";
     public int EndpointingMs { get; set; } = 600;
     public int SpeechThreshold { get; set; } = 350;
+
+    /// <summary>Aplica sugestões de grafia automaticamente (só erros de 1 letra, ≥5 letras).</summary>
+    public bool AutoApplySuggestions { get; set; }
     public List<string> Terms { get; set; } = new();
     public List<CorrectionRule> Corrections { get; set; } = new();
     public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
@@ -71,6 +74,7 @@ public sealed class AppSettings
         PasteChord = PasteChord,
         EndpointingMs = EndpointingMs,
         SpeechThreshold = SpeechThreshold,
+        AutoApplySuggestions = AutoApplySuggestions,
         Terms = Terms.ToList(),
         Corrections = Corrections.Select(c => c.Clone()).ToList(),
         Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),

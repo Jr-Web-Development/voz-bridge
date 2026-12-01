@@ -34,6 +34,11 @@ public sealed class SettingsForm : Form
 
     private readonly DataGridView _correctionsGrid = new();
     private readonly Button _wordsDownload = new() { Text = "Baixar lista de palavras pt-BR (3 MB)", AutoSize = true };
+    private readonly CheckBox _autoApply = new()
+    {
+        Text = "Aplicar sugestões automaticamente (só erros de 1 letra, ≥5 letras)",
+        AutoSize = true,
+    };
     private readonly Label _wordsStatus = new();
 
     private bool _capturingHotkey;
@@ -284,6 +289,7 @@ public sealed class SettingsForm : Form
             : "Lista pt-BR ausente: o log não apontará palavras suspeitas.";
         _wordsDownload.Click += OnDownloadWords;
         bottom.Controls.Add(hint);
+        bottom.Controls.Add(_autoApply);
         bottom.Controls.Add(_wordsDownload);
         bottom.Controls.Add(_wordsStatus);
         layout.Controls.Add(bottom, 0, 1);
@@ -357,6 +363,8 @@ public sealed class SettingsForm : Form
         }
 
         UpdateTermInfo();
+
+        _autoApply.Checked = _working.AutoApplySuggestions;
 
         _correctionsGrid.Rows.Clear();
         foreach (var rule in _working.Corrections)
@@ -755,6 +763,7 @@ public sealed class SettingsForm : Form
         _working.EndpointingMs = (int)_endpointing.Value;
         _working.SpeechThreshold = (int)_threshold.Value;
         _working.Terms = _termList.Items.Cast<string>().ToList();
+        _working.AutoApplySuggestions = _autoApply.Checked;
         _working.Corrections = ReadCorrections();
         _working.Normalize();
 

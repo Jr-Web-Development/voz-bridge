@@ -376,6 +376,7 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
+        normalized = ApplyAutomaticSuggestions(normalized);
         ReportUnknownWords(normalized);
 
         var previous = _lastHwnd == target.Value.Hwnd ? _lastInserted : null;
@@ -402,15 +403,77 @@ public sealed class DictationController : IAsyncDisposable
     }
 
     /// <summary>
+    /// Quando habilitado, troca automaticamente palavras desconhecidas por sugestões de 1 letra
+    /// (mínimo 5 letras, para não arriscar em palavra curta). Desligado por padrão.
+    /// </summary>
+    private string ApplyAutomaticSuggestions(string text)
+    {
+        if (!_settings.AutoApplySuggestions)
+        {
+            return text;
+        }
+
+        var unknown = SpellingHints.UnknownWords(text, AllowedWords());
+        foreach (var word in unknown)
+        {
+            if (word.Length < 5)
+            {
+                continue;
+            }
+
+            var sugestao = SpellingHints.SuggestClosest(word);
+            if (sugestao is null || string.Equals(sugestao, word, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var replaced = ReplaceWholeWord(text, word, sugestao);
+            if (!ReferenceEquals(replaced, text))
+            {
+                Diagnostics.Log.Info($"Sugestão aplicada automaticamente: {word} → {sugestao}");
+                text = replaced;
+            }
+        }
+
+        return text;
+    }
+
+    private static string ReplaceWholeWord(string text, string target, string replacement)
+    {
+        var sb = new System.Text.StringBuilder(text.Length + 8);
+        var i = 0;
+        var changed = false;
+        while (i < text.Length)
+        {
+            var boundaryBefore = i == 0 || !char.IsLetterOrDigit(text[i - 1]);
+            if (boundaryBefore &&
+                i + target.Length <= text.Length &&
+                string.Compare(text, i, target, 0, target.Length, StringComparison.OrdinalIgnoreCase) == 0 &&
+                (i + target.Length == text.Length || !char.IsLetterOrDigit(text[i + target.Length])))
+            {
+                sb.Append(replacement);
+                i += target.Length;
+                changed = true;
+                continue;
+            }
+
+            sb.Append(text[i]);
+            i++;
+        }
+
+        return changed ? sb.ToString() : text;
+    }
+
+    private IEnumerable<string> AllowedWords() =>
+        _settings.Corrections.Select(c => c.From).Concat(_settings.Terms).Concat(new[] { "VozBridge" });
+
+    /// <summary>
     /// Registra no log as palavras que não estão na lista pt-BR, para o usuário transformar em
     /// regras de Correção. Não altera o texto (o modelo local não aprende e vocabulário não pega).
     /// </summary>
     private void ReportUnknownWords(string text)
     {
-        var allowed = _settings.Corrections.Select(c => c.From)
-            .Concat(_settings.Terms)
-            .Concat(new[] { "VozBridge" });
-        var unknown = SpellingHints.UnknownWords(text, allowed);
+        var unknown = SpellingHints.UnknownWords(text, AllowedWords());
         if (unknown.Count == 0)
         {
             return;
