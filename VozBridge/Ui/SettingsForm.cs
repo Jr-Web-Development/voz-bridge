@@ -424,7 +424,10 @@ public sealed class SettingsForm : Form
             ? (isSherpa ? ProviderPresets.DefaultParakeetModelPath() : ProviderPresets.DefaultVoskModelPath())
             : config.ModelPath;
         _voskPath.Enabled = local;
-        _voskDownload.Enabled = isVosk;
+        _voskDownload.Enabled = local;
+        _voskDownload.Text = isSherpa
+            ? "Baixar modelo Parakeet (640 MB)"
+            : "Baixar modelo Vosk pt-BR (32 MB)";
         _voskStatus.Text = isVosk
             ? "O modelo é baixado uma vez e usado offline."
             : isSherpa
@@ -529,7 +532,15 @@ public sealed class SettingsForm : Form
             }
 
             var progress = new Progress<string>(text => _voskStatus.Text = text);
-            var path = await VoskModelDownloader.EnsureModelAsync(modelsDir, progress, CancellationToken.None);
+            var preset = (_providerCombo.SelectedItem as ProviderItem)?.Preset;
+            var path = preset?.Transport == SttTransport.SherpaLocal
+                ? await ParakeetModelDownloader.EnsureModelAsync(
+                    string.IsNullOrWhiteSpace(_voskPath.Text.Trim())
+                        ? ProviderPresets.DefaultParakeetModelPath()
+                        : _voskPath.Text.Trim(),
+                    progress,
+                    CancellationToken.None)
+                : await VoskModelDownloader.EnsureModelAsync(modelsDir, progress, CancellationToken.None);
             _voskPath.Text = path;
             _voskStatus.Text = $"Modelo pronto: {path}";
         }

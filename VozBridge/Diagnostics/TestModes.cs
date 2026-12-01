@@ -40,6 +40,7 @@ public static class TestModes
             "--test-paste" => RunTestPaste(lines),
             "--test-no-audio" => RunTestNoAudio(lines),
             "--test-decode" => RunTestDecode(args, lines),
+            "--test-download" => RunTestDownload(args, lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -456,6 +457,28 @@ public static class TestModes
     /// Mede o pipeline real: injeta um WAV 16 kHz mono no provedor (como se fosse o microfone),
     /// espera o endpointing e cronometra até o texto final. Sem depender da voz do usuário.
     /// </summary>
+    /// <summary>Baixa o modelo Parakeet (640 MB) — usado para validar a instalação limpa.</summary>
+    private static int RunTestDownload(string[] args, List<string> lines)
+    {
+        var dir = ReadOption(args, "--dir") ?? ProviderPresets.DefaultParakeetModelPath();
+        Line(lines, $"destino: {dir}");
+        try
+        {
+            var progress = new Progress<string>(text => Line(lines, $"  {text}"));
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var path = ParakeetModelDownloader.EnsureModelAsync(dir, progress, CancellationToken.None)
+                .GetAwaiter().GetResult();
+            sw.Stop();
+            Line(lines, $"PASS: modelo em {path} ({sw.Elapsed.TotalSeconds:0} s)");
+            return Pass;
+        }
+        catch (Exception ex)
+        {
+            Line(lines, $"FAIL: {ex.Message}");
+            return Fail;
+        }
+    }
+
     private static int RunTestDecode(string[] args, List<string> lines)
     {
         var store = new SettingsStore();

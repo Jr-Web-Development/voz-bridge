@@ -92,6 +92,21 @@ botão direito → *Enviar para* → *Área de trabalho*.
 Em máquina com Smart App Control ativo, **esse caminho normal também é bloqueado** enquanto o
 executável não estiver assinado (ver “Assinatura de código e instalação”).
 
+## Primeira execução (instalação limpa)
+
+O padrão é o **Parakeet local** (offline, sem chave) — o modelo de **640 MB** não vem no pacote.
+Na primeira execução o app avisa pelo balão (*“modelo do reconhecedor ausente”*) e o download fica
+em **Configurações → Provedor → “Baixar modelo Parakeet (640 MB)”** (ou pela linha de comando):
+
+```bash
+VozBridge.exe --test-download                    # baixa para %LOCALAPPDATA%\VozBridge\models
+VozBridge.exe --test-download --dir D:\modelos   # destino alternativo
+```
+
+O download vem do Hugging Face (`csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8`), arquivo por
+arquivo, com verificação de tamanho mínimo — download truncado falha em vez de virar modelo quebrado.
+Medido: 640 MB em ~40 s.
+
 ## Chaves de API
 
 As chaves nunca são gravadas: o app lê a variável de ambiente configurada em cada preset

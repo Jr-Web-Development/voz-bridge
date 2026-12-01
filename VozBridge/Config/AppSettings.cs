@@ -44,7 +44,7 @@ public sealed class AppSettings
     public const int MaxSpeechThreshold = 2000;
     public const string EmergencyHotkey = "Ctrl+Shift+F9";
 
-    public string ProviderId { get; set; } = "xai";
+    public string ProviderId { get; set; } = "parakeet";
     public string PrimaryHotkey { get; set; } = "F9";
     public string PasteChord { get; set; } = "Ctrl+V";
     public int EndpointingMs { get; set; } = 300;
@@ -97,7 +97,7 @@ public sealed class AppSettings
         EndpointingMs = Math.Clamp(EndpointingMs, MinEndpointingMs, MaxEndpointingMs);
         SpeechThreshold = Math.Clamp(SpeechThreshold, MinSpeechThreshold, MaxSpeechThreshold);
         VadThreshold = Math.Clamp(VadThreshold, MinVadThreshold, MaxVadThreshold);
-        ProviderId = string.IsNullOrWhiteSpace(ProviderId) ? "xai" : ProviderId.Trim();
+        ProviderId = string.IsNullOrWhiteSpace(ProviderId) ? "parakeet" : ProviderId.Trim();
 
         Terms = TextNormalizer.NormalizeTerms(Terms).Terms;
 
@@ -132,7 +132,7 @@ public sealed class AppSettings
 
         if (!Providers.ContainsKey(ProviderId))
         {
-            ProviderId = "xai";
+            ProviderId = "parakeet";
         }
     }
 }

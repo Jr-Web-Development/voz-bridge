@@ -84,7 +84,24 @@ public sealed class TrayApplicationContext : ApplicationContext
         // para o primeiro F9 não pagar 7–14 s. Em nuvem nada é carregado.
         if (ProviderPresets.TransportOf(_settings.ProviderId) == SttTransport.SherpaLocal)
         {
-            Stt.SherpaLocalProvider.PreloadInBackground(_settings.ProviderOrDefault(_settings.ProviderId));
+            var cfg = _settings.ProviderOrDefault(_settings.ProviderId);
+            if (!Stt.SherpaLocalProvider.ValidateModel(Stt.SherpaLocalProvider.ResolvedModelPath(cfg), out _))
+            {
+                // Primeira execução (típico de instalação pela Store): o modelo de 640 MB não vem
+                // no pacote. Avisa uma vez e deixa o download no botão da aba Provedor.
+                Diagnostics.Log.Info("Modelo do Parakeet ausente: download necessário no primeiro uso.");
+                _tray.Visible = true;
+                _tray.ShowBalloonTip(
+                    10000,
+                    "VozBridge — modelo do reconhecedor ausente",
+                    "Abra Configurações → Provedor e clique em \"Baixar modelo Parakeet (640 MB)\". "
+                    + "O download é feito uma vez e usado offline.",
+                    ToolTipIcon.Warning);
+            }
+            else
+            {
+                Stt.SherpaLocalProvider.PreloadInBackground(cfg);
+            }
         }
     }
 
