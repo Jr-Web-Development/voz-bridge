@@ -31,7 +31,15 @@ public sealed class SherpaLocalProvider : ISttProvider
     private readonly float _vadThreshold;
 
     private const int VadWindow = 512;
+
+    /// <summary>Pré-roll do VAD: sem isso o segmento começa sem o ataque da fala e o texto perde
+    /// maiúscula inicial e acentuação ("voz Bride" em vez de "Voz Bridge").</summary>
+    private const int VadPrerollSamples = MicrophoneCapture.SampleRate * PrerollMs / 1000;
+
+    private const int VadKeepSamples = MicrophoneCapture.SampleRate * 2;
     private readonly List<float> _vadBuffer = new();
+    private readonly List<float> _vadRecent = new();
+    private long _vadFedTotal;
     private VoiceActivityDetector? _vad;
 
     private readonly Channel<(float[] Samples, DateTimeOffset SpeechEndedAt, int AudioMs)> _utterances =
@@ -336,6 +344,13 @@ public sealed class SherpaLocalProvider : ISttProvider
             var window = new float[VadWindow];
             _vadBuffer.CopyTo(0, window, 0, VadWindow);
             _vadBuffer.RemoveRange(0, VadWindow);
+            _vadRecent.AddRange(window);
+            _vadFedTotal += VadWindow;
+            if (_vadRecent.Count > VadKeepSamples)
+            {
+                _vadRecent.RemoveRange(0, _vadRecent.Count - VadKeepSamples);
+            }
+
             _vad!.AcceptWaveform(window);
         }
 
@@ -348,12 +363,34 @@ public sealed class SherpaLocalProvider : ISttProvider
         {
             var segment = _vad.Front();
             _vad.Pop();
-            var segSamples = segment.Samples ?? Array.Empty<float>();
+            var segSamples = WithPreroll(segment);
             if (segSamples.Length * 1000 / MicrophoneCapture.SampleRate >= MinSpeechMs)
             {
                 EnqueueUtterance(segSamples, _lastVoicedAt ?? DateTimeOffset.Now);
             }
         }
+    }
+
+    /// <summary>
+    /// Segmento do VAD + os 300 ms imediatamente anteriores (mantidos no buffer recente): o
+    /// ataque da fala carrega a capitalização e o contexto que o transducer usa para pontuar.
+    /// </summary>
+    private float[] WithPreroll(SpeechSegment segment)
+    {
+        var seg = segment.Samples ?? Array.Empty<float>();
+        var oldest = _vadFedTotal - _vadRecent.Count;
+        var from = Math.Max(oldest, segment.Start - VadPrerollSamples);
+        var to = Math.Min(_vadFedTotal, segment.Start);
+        if (to <= from)
+        {
+            return seg;
+        }
+
+        var count = (int)(to - from);
+        var combined = new float[count + seg.Length];
+        _vadRecent.CopyTo((int)(from - oldest), combined, 0, count);
+        seg.CopyTo(combined, count);
+        return combined;
     }
 
     private void AddPreroll(byte[] frame, int durationMs)
@@ -449,7 +486,7 @@ public sealed class SherpaLocalProvider : ISttProvider
                 {
                     var segment = _vad.Front();
                     _vad.Pop();
-                    var segSamples = segment.Samples ?? Array.Empty<float>();
+                    var segSamples = WithPreroll(segment);
                     if (segSamples.Length * 1000 / MicrophoneCapture.SampleRate >= MinSpeechMs)
                     {
                         EnqueueUtterance(segSamples, _lastVoicedAt ?? DateTimeOffset.Now);

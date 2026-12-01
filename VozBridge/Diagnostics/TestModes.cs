@@ -486,6 +486,8 @@ public static class TestModes
         var useVad = args.Contains("--vad") || (settings.UseSileroVad && !args.Contains("--rms"));
         var endpointing = int.TryParse(ReadOption(args, "--endpointing"), out var ep) ? ep : settings.EndpointingMs;
         var limiarFala = settings.SpeechThreshold;
+        var vadThreshold = float.TryParse(ReadOption(args, "--vad-threshold"), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var vt) ? vt : settings.VadThreshold;
         Line(lines, $"provider={preset.Id} | wav={Path.GetFileName(wav)} | {pcm.Length / 2.0 / sampleRate:0.0}s @ {sampleRate} Hz | segmentação={(useVad ? "silero-vad" : "rms")} | endpointing={endpointing} ms");
 
         return RunBlocking(async () =>
@@ -493,7 +495,7 @@ public static class TestModes
             ISttProvider provider = preset.Transport switch
             {
                 SttTransport.SherpaLocal => new SherpaLocalProvider(config, endpointing, limiarFala,
-                    useVad, settings.VadThreshold),
+                    useVad, vadThreshold),
                 SttTransport.VoskLocal => new VoskLocalProvider(config),
                 _ => throw new InvalidOperationException(
                     $"--test-decode mede apenas provedores locais (recebido {preset.Transport})."),
