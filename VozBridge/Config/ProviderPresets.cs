@@ -86,6 +86,18 @@ public static class ProviderPresets
                 ModelPath = "",
             }),
         new(
+            "groq",
+            "Groq (whisper-large-v3-turbo)",
+            SttTransport.OpenAiBatch,
+            new ProviderConfig
+            {
+                BaseUrl = "https://api.groq.com/openai/v1",
+                Model = "whisper-large-v3-turbo",
+                KeyEnv = "GROQ_API_KEY",
+                Language = "pt",
+                SendPrompt = true,
+            }),
+        new(
             "parakeet",
             "Parakeet local (NVIDIA, com pontuação)",
             SttTransport.SherpaLocal,
