@@ -350,6 +350,10 @@ Limitações conhecidas:
   | 12 s | 4,57 s | 0,38 |
   | 17 s | 5,25 s | 0,31 |
 
+  **Delay fala → texto medido no app (build com trim de silêncio, warmup e EcoQoS desligado):**
+  0,68–0,92 s para blocos curtos (inclui 600 ms de endpointing; decode de 0,08–0,32 s) e ~1,5 s para
+  uma frase de 4 s sem pausa. O log grava por frase: `Delay fala->texto: 747 ms (áudio 1250 ms)`.
+
   **Chunking piora:** os mesmos 17,1 s decodificados inteiros levam 3,92 s; em blocos de 10 s + 7 s
   levam **8,16 s** e o texto sai corrompido (“23, 45. 7.” em vez de “23, 47”). O transducer offline
   tem custo fixo por chamada, então cortar áudio multiplica o custo. Streaming só existe para
