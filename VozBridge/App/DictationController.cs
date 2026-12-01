@@ -296,6 +296,31 @@ public sealed class DictationController : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Tenta escoar a fila para a janela em foco AGORA. Necessário porque o evento de troca de foco
+    /// não dispara quando o alvo já estava em foreground (caso real: 10 textos presos na fila).
+    /// </summary>
+    public void TryFlushForForeground()
+    {
+        if (_queue.Count == 0)
+        {
+            return;
+        }
+
+        var fg = NativeMethods.GetForegroundWindow();
+        if (fg == IntPtr.Zero)
+        {
+            return;
+        }
+
+        if (!_queue.Snapshot().Any(item => item.Hwnd == fg))
+        {
+            return;
+        }
+
+        _ = PastePendingAsync(fg);
+    }
+
     /// <summary>Auto-colagem quando a janela com textos pendentes volta a ficar ativa.</summary>
     public void HandleForegroundChanged(IntPtr hwnd)
     {

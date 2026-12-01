@@ -22,6 +22,7 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private readonly DictationController _controller;
     private AppSettings _settings;
+    private System.Windows.Forms.Timer? _flushTimer;
     private bool _exiting;
 
     public TrayApplicationContext()
@@ -70,6 +71,12 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         _watcher.ForegroundChanged += _controller.HandleForegroundChanged;
         _watcher.Start();
+
+        // Rede de segurança: se o alvo JÁ estava em foco, o evento de foco nunca dispara e os
+        // textos ficavam presos na fila. A cada 3 s tentamos escoar para a janela ativa.
+        _flushTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+        _flushTimer.Tick += (_, _) => _controller.TryFlushForForeground();
+        _flushTimer.Start();
 
         UpdateTray();
     }
@@ -413,6 +420,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         _exiting = true;
         _tray.Visible = false;
 
+        _flushTimer?.Stop();
+        _flushTimer?.Dispose();
         _hotkeys.UnregisterAll();
         _hotkeys.Dispose();
         _watcher.Dispose();
