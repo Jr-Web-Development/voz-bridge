@@ -32,6 +32,11 @@ public sealed class TrayApplicationContext : ApplicationContext
             $"VozBridge iniciado (pid {Environment.ProcessId}, provider {_settings.ProviderId}, "
             + $"atalho {_settings.PrimaryHotkey}). Ícone na área de notificação; se não aparecer, "
             + "veja a seta de ícones ocultos da barra de tarefas.");
+        // Prova de que a configuração lida é a do disco (correções aplicadas por ditado).
+        Diagnostics.Log.Info(
+            $"Configuração carregada: {_settings.Corrections.Count} correção(ões), "
+            + $"{_settings.Terms.Count} termo(s) de vocabulário, endpointing={_settings.EndpointingMs} ms, "
+            + $"limiar de fala={_settings.SpeechThreshold}.");
 
         // Criado na thread principal, antes de o loop de mensagens existir.
         _dispatcher = new UiDispatcher();
