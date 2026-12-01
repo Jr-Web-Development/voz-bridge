@@ -119,7 +119,10 @@ public sealed class SherpaLocalProvider : ISttProvider
 
         try
         {
-            var threads = Math.Max(2, Environment.ProcessorCount - 1);
+            // Medido neste i7-8565U (4 núcleos/8 threads): com a máquina ocupada, 8 threads ficou
+            // RTF 0,75 e 7 threads 0,52, contra 0,28 em 6 e 0,29 em 4 — hiperthread disputando.
+            // Cap em 6 evita o pior caso sem perder o melhor caso em máquina ociosa.
+            var threads = Math.Clamp(Environment.ProcessorCount - 2, 2, 6);
             // Cache: cada F9 cria um provider novo, e recarregar 640 MB custaria ~8 s por ditado.
             _recognizer = SherpaRecognizerCache.Get(path, threads, out var cacheHit);
             Diagnostics.Log.Info(cacheHit
