@@ -483,13 +483,17 @@ public static class TestModes
             return Fail;
         }
 
-        Line(lines, $"provider={preset.Id} | wav={Path.GetFileName(wav)} | {pcm.Length / 2.0 / sampleRate:0.0}s @ {sampleRate} Hz");
+        var useVad = args.Contains("--vad") || (settings.UseSileroVad && !args.Contains("--rms"));
+        var endpointing = int.TryParse(ReadOption(args, "--endpointing"), out var ep) ? ep : settings.EndpointingMs;
+        var limiarFala = settings.SpeechThreshold;
+        Line(lines, $"provider={preset.Id} | wav={Path.GetFileName(wav)} | {pcm.Length / 2.0 / sampleRate:0.0}s @ {sampleRate} Hz | segmentação={(useVad ? "silero-vad" : "rms")} | endpointing={endpointing} ms");
 
         return RunBlocking(async () =>
         {
             ISttProvider provider = preset.Transport switch
             {
-                SttTransport.SherpaLocal => new SherpaLocalProvider(config, settings.EndpointingMs, settings.SpeechThreshold),
+                SttTransport.SherpaLocal => new SherpaLocalProvider(config, endpointing, limiarFala,
+                    useVad, settings.VadThreshold),
                 SttTransport.VoskLocal => new VoskLocalProvider(config),
                 _ => throw new InvalidOperationException(
                     $"--test-decode mede apenas provedores locais (recebido {preset.Transport})."),
@@ -509,7 +513,7 @@ public static class TestModes
             // Injeta o WAV em tempo real (100 ms por frame), como se fosse o microfone, e guarda
             // o instante da última fala para medir a latência sentida (endpointing + decode).
             var frame = 3200;
-            var limiar = settings.SpeechThreshold;
+            var limiar = limiarFala;
             DateTimeOffset? ultimaFala = null;
             var duracao = pcm.Length / 2.0 / sampleRate;
             for (var i = 0; i < pcm.Length; i += frame)

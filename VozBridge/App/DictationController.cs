@@ -388,7 +388,11 @@ public sealed class DictationController : IAsyncDisposable
         _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
     }
 
-    private void OnFinalText(string text) => _dispatcher.Post(() => HandleFinalText(text));
+    private void OnFinalText(string text)
+    {
+        var recebidoEm = DateTimeOffset.Now;
+        _dispatcher.Post(() => HandleFinalText(text, recebidoEm));
+    }
 
     private void OnProviderError(SttError error)
     {
@@ -428,7 +432,7 @@ public sealed class DictationController : IAsyncDisposable
         }
     }
 
-    private void HandleFinalText(string raw)
+    private void HandleFinalText(string raw, DateTimeOffset recebidoEm = default)
     {
         var normalized = TextNormalizer.Apply(raw, _settings.Corrections).Trim();
         if (normalized.Length == 0)
@@ -460,8 +464,11 @@ public sealed class DictationController : IAsyncDisposable
             _lastHwnd = target.Value.Hwnd;
             _lastInserted = text;
             // Sem conteúdo (privacidade): só tamanho e janela, para distinguir "entrou" de "fila".
+            // Segunda metade do delay: o provider já logou fala->texto; aqui é texto->inserido.
+            var etapa = recebidoEm == default ? 0 : (DateTimeOffset.Now - recebidoEm).TotalMilliseconds;
             Diagnostics.Log.Info(
-                $"Texto inserido ({text.Length} caracteres) em '{target.Value.Title}'.");
+                $"Texto inserido ({text.Length} caracteres) em '{target.Value.Title}' "
+                + $"(etapa de inserção {etapa:0} ms).");
             return;
         }
 

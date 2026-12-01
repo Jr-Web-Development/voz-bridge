@@ -27,6 +27,12 @@ public sealed class SherpaLocalProvider : ISttProvider
     private readonly ProviderConfig _config;
     private readonly int _endpointingMs;
     private readonly int _speechThreshold;
+    private readonly bool _useVad;
+    private readonly float _vadThreshold;
+
+    private const int VadWindow = 512;
+    private readonly List<float> _vadBuffer = new();
+    private VoiceActivityDetector? _vad;
 
     private readonly Channel<(float[] Samples, DateTimeOffset SpeechEndedAt, int AudioMs)> _utterances =
         Channel.CreateBounded<(float[], DateTimeOffset, int)>(
@@ -51,12 +57,18 @@ public sealed class SherpaLocalProvider : ISttProvider
     private bool _nativeAbandoned;
     private bool _disposed;
 
-    public SherpaLocalProvider(ProviderConfig config, int endpointingMs, int speechThreshold)
+    public SherpaLocalProvider(ProviderConfig config, int endpointingMs, int speechThreshold,
+        bool useSileroVad = false, float vadThreshold = 0.5f)
     {
         _config = config;
         _endpointingMs = endpointingMs;
         _speechThreshold = speechThreshold;
+        _useVad = useSileroVad;
+        _vadThreshold = vadThreshold;
     }
+
+    /// <summary>Modelo Silero VAD (~630 KB) baixado para a pasta de modelos do app.</summary>
+    public static string SileroVadPath => Path.Combine(AppPaths.ModelsDir, "silero-vad", "silero_vad.onnx");
 
     public string Id => "parakeet";
 
@@ -187,6 +199,44 @@ public sealed class SherpaLocalProvider : ISttProvider
             throw new SttConnectionException($"Falha ao carregar o Parakeet: {ex.Message}", inner: ex);
         }
 
+        if (_useVad)
+        {
+            if (!File.Exists(SileroVadPath))
+            {
+                Diagnostics.Log.Info($"Silero VAD indisponível ({SileroVadPath}); seguindo com RMS.");
+            }
+            else
+            {
+                try
+                {
+                    // O VAD decide o corte de fala: MinSilenceDuration é o endpointing.
+                    _vad = new VoiceActivityDetector(new VadModelConfig
+                    {
+                        SileroVad = new SileroVadModelConfig
+                        {
+                            Model = SileroVadPath,
+                            Threshold = _vadThreshold,
+                            MinSilenceDuration = _endpointingMs / 1000f,
+                            MinSpeechDuration = MinSpeechMs / 1000f,
+                            WindowSize = VadWindow,
+                            MaxSpeechDuration = 20f,
+                        },
+                        SampleRate = MicrophoneCapture.SampleRate,
+                        NumThreads = 1,
+                        Provider = "cpu",
+                        Debug = 0,
+                    }, 60f);
+                    Diagnostics.Log.Info(
+                        $"Silero VAD ativo (silêncio mínimo {_endpointingMs} ms, limiar {_vadThreshold:0.00}).");
+                }
+                catch (Exception ex)
+                {
+                    _vad = null;
+                    Diagnostics.Log.Error("Falha ao iniciar o Silero VAD; seguindo com RMS", ex);
+                }
+            }
+        }
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _worker = Task.Run(() => WorkerLoopAsync(_recognizer, _cts.Token), CancellationToken.None);
         return Task.CompletedTask;
@@ -202,6 +252,12 @@ public sealed class SherpaLocalProvider : ISttProvider
         var samples = MemoryMarshal.Cast<byte, short>(pcm16.Span);
         if (samples.IsEmpty)
         {
+            return ValueTask.CompletedTask;
+        }
+
+        if (_vad is not null)
+        {
+            FeedVad(samples);
             return ValueTask.CompletedTask;
         }
 
@@ -258,6 +314,48 @@ public sealed class SherpaLocalProvider : ISttProvider
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Enfileira um segmento de fala já cortado (VAD) ou uma utterance fechada por RMS.</summary>
+    private void EnqueueUtterance(float[] samples, DateTimeOffset speechEndedAt)
+    {
+        var audioMs = samples.Length * 1000 / MicrophoneCapture.SampleRate;
+        if (!_utterances.Writer.TryWrite((samples, speechEndedAt, audioMs)))
+        {
+            Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
+        }
+    }
+
+    private void FeedVad(ReadOnlySpan<short> samples)
+    {
+        foreach (var sample in samples)
+        {
+            _vadBuffer.Add(sample / 32768f);
+        }
+
+        while (_vadBuffer.Count >= VadWindow)
+        {
+            var window = new float[VadWindow];
+            _vadBuffer.CopyTo(0, window, 0, VadWindow);
+            _vadBuffer.RemoveRange(0, VadWindow);
+            _vad!.AcceptWaveform(window);
+        }
+
+        if (_vad!.IsSpeechDetected())
+        {
+            _lastVoicedAt = DateTimeOffset.Now;
+        }
+
+        while (!_vad.IsEmpty())
+        {
+            var segment = _vad.Front();
+            _vad.Pop();
+            var segSamples = segment.Samples ?? Array.Empty<float>();
+            if (segSamples.Length * 1000 / MicrophoneCapture.SampleRate >= MinSpeechMs)
+            {
+                EnqueueUtterance(segSamples, _lastVoicedAt ?? DateTimeOffset.Now);
+            }
+        }
+    }
+
     private void AddPreroll(byte[] frame, int durationMs)
     {
         _preroll.Add(frame);
@@ -287,10 +385,7 @@ public sealed class SherpaLocalProvider : ISttProvider
                 samples[i] = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8)) / 32768f;
             }
 
-            if (!_utterances.Writer.TryWrite((samples, _lastVoicedAt ?? DateTimeOffset.Now, audioMs)))
-            {
-                Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
-            }
+            EnqueueUtterance(samples, _lastVoicedAt ?? DateTimeOffset.Now);
         }
 
         _utterance.Clear();
@@ -345,6 +440,31 @@ public sealed class SherpaLocalProvider : ISttProvider
 
     public async Task StopAsync(CancellationToken ct)
     {
+        if (_vad is not null)
+        {
+            try
+            {
+                _vad.Flush();
+                while (!_vad.IsEmpty())
+                {
+                    var segment = _vad.Front();
+                    _vad.Pop();
+                    var segSamples = segment.Samples ?? Array.Empty<float>();
+                    if (segSamples.Length * 1000 / MicrophoneCapture.SampleRate >= MinSpeechMs)
+                    {
+                        EnqueueUtterance(segSamples, _lastVoicedAt ?? DateTimeOffset.Now);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Error("Falha ao descarregar o Silero VAD", ex);
+            }
+
+            _vad.Dispose();
+            _vad = null;
+        }
+
         _utterances.Writer.TryComplete();
 
         if (_nativeAbandoned)

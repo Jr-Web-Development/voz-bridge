@@ -48,6 +48,11 @@ public sealed class AppSettings
     public int EndpointingMs { get; set; } = 600;
     public int SpeechThreshold { get; set; } = 350;
 
+    /// <summary>Segmentação por Silero VAD (melhor que RMS em ruído e habilita endpointing curto).</summary>
+    public bool UseSileroVad { get; set; } = true;
+
+    public float VadThreshold { get; set; } = 0.5f;
+
     /// <summary>Aplica sugestões de grafia automaticamente (só erros de 1 letra, ≥5 letras).</summary>
     public bool AutoApplySuggestions { get; set; }
     public List<string> Terms { get; set; } = new();
@@ -74,6 +79,8 @@ public sealed class AppSettings
         PasteChord = PasteChord,
         EndpointingMs = EndpointingMs,
         SpeechThreshold = SpeechThreshold,
+        UseSileroVad = UseSileroVad,
+        VadThreshold = VadThreshold,
         AutoApplySuggestions = AutoApplySuggestions,
         Terms = Terms.ToList(),
         Corrections = Corrections.Select(c => c.Clone()).ToList(),
