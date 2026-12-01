@@ -114,6 +114,32 @@ powershell.exe -NoProfile -Command '$env:OPENROUTER_API_KEY.Length'
 A variável ausente não impede o app de iniciar: o erro aparece no primeiro `F9`, com o nome da
 variável no balão. Vosk local não usa chave.
 
+## Microsoft Store (MSIX)
+
+O app é Win32/WinForms, então vai para a Store como **pacote MSIX (Desktop Bridge)** com a
+capacidade `runFullTrust`. O manifesto e os ícones ficam em `msix/` e o empacotamento é um script:
+
+```bash
+bash scripts/msix.sh                       # placeholders de Identity/Publisher
+bash scripts/msix.sh --identity "12345ABCD.VozBridge" --publisher "CN=1234ABCD-..."
+```
+
+O script publica em pasta (arquivo único não é aceito), monta o *stage* (payload + `AppxManifest.xml`
++ `Assets/`), baixa o `makeappx` do pacote NuGet `Microsoft.Windows.SDK.BuildTools` e gera
+`dist-msix/VozBridge.msix` (~67 MB). O `makeappx` roda no lado Windows do WSL, porque não aceita
+caminho UNC.
+
+**O que só você pode fazer** (conta individual, gratuita, editor = seu nome):
+
+1. `storedeveloper.microsoft.com` → conta **Individual** (documento + selfie).
+2. Partner Center → reservar o nome **VozBridge** → copiar **Identity Name** e **Publisher (CN=...)**
+   e passar no `--identity`/`--publisher`.
+3. Preencher a listagem (descrição, capturas, URL de privacidade, suporte) e enviar o `.msix`.
+
+Diferenças no pacote: `%APPDATA%`/`%LOCALAPPDATA%` são virtualizados (`Packages\<id>\...`), o
+autostart passa a ser **StartupTask** (desligado por padrão; liga em Configurações → Inicialização) e
+o modelo do Parakeet deve ser baixado no primeiro uso, não embutido no pacote.
+
 ## Assinatura de código e instalação
 
 O executável é publicado **sem assinatura**. Em Windows com Smart App Control ativo isso basta

@@ -8,3 +8,6 @@ TestResults/
 *.log
 settings.json
 models/
+dist-msix/
+dist-msix-stage/
+.msix-tools/

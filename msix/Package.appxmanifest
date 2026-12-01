@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="desktop">
+
+  <!-- Name e Publisher são SUBSTITUÍDOS pelos valores que o Partner Center mostra em
+       "Identity" ao reservar o nome do app (App management → App identity).
+       Version deve casar com a versão da listagem. -->
+  <Identity Name="VozBridge.SUBSTITUA" Publisher="CN=SUBSTITUA-PELO-PUBLISHER-ID" Version="1.0.0.0" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>VozBridge</DisplayName>
+    <PublisherDisplayName>Jose Aparecido Ramos Junior</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="pt-BR" />
+  </Resources>
+
+  <Applications>
+    <Application Id="VozBridge" Executable="VozBridge.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="VozBridge"
+        Description="Ditado por voz em português brasileiro: F9 para falar, o texto é colado no campo em foco, sem Enter e sem gravar áudio."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\Square310x310Logo.png"
+          Square71x71Logo="Assets\Square71x71Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- No pacote o autostart é StartupTask (não a chave Run): desligado por padrão,
+             o usuário habilita em Configurações → Aplicativos → Inicialização. -->
+        <desktop:Extension Category="windows.startupTask" Executable="VozBridge.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="VozBridgeStartup" Enabled="false" DisplayName="VozBridge" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
