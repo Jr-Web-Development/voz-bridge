@@ -552,50 +552,81 @@ public static class TestModes
             };
 
             await using var _ = provider;
-            var final = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            provider.FinalText += t => final.TrySetResult(t);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+
+            var chegadas = new List<(DateTimeOffset At, string Text)>();
+            provider.FinalText += t => chegadas.Add((DateTimeOffset.Now, t));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(180));
 
             var carga = System.Diagnostics.Stopwatch.StartNew();
             await provider.StartAsync(timeout.Token);
             carga.Stop();
+            Line(lines, $"carga do modelo: {carga.Elapsed.TotalSeconds:0.0} s");
 
-            var frame = 3200; // 100 ms a 16 kHz mono 16-bit
-            var envio = System.Diagnostics.Stopwatch.StartNew();
+            // Injeta o WAV em tempo real (100 ms por frame), como se fosse o microfone, e guarda
+            // o instante da última fala para medir a latência sentida (endpointing + decode).
+            var frame = 3200;
+            var limiar = settings.SpeechThreshold;
+            DateTimeOffset? ultimaFala = null;
+            var duracao = pcm.Length / 2.0 / sampleRate;
             for (var i = 0; i < pcm.Length; i += frame)
             {
                 var len = Math.Min(frame, pcm.Length - i);
                 var slice = new byte[len];
                 Array.Copy(pcm, i, slice, 0, len);
                 await provider.PushAsync(slice, timeout.Token);
+                if (Rms16(slice) >= limiar)
+                {
+                    ultimaFala = DateTimeOffset.Now;
+                }
+
+                await Task.Delay(100, timeout.Token);
             }
 
-            envio.Stop();
-
-            // 1,5 s de silêncio para o endpointing fechar a frase
+            // 1,5 s de silêncio para fechar a última frase
             var silencio = new byte[frame];
-            var espera = System.Diagnostics.Stopwatch.StartNew();
             for (var i = 0; i < 15; i++)
             {
                 await provider.PushAsync(silencio, timeout.Token);
+                await Task.Delay(100, timeout.Token);
             }
 
-            var aguardado = await Task.WhenAny(final.Task, Task.Delay(TimeSpan.FromSeconds(60)));
-            espera.Stop();
+            var limite = DateTimeOffset.Now.AddSeconds(45);
+            while (DateTimeOffset.Now < limite)
+            {
+                await Task.Delay(200, timeout.Token);
+            }
+
             await provider.StopAsync(CancellationToken.None);
 
-            if (aguardado != final.Task)
+            if (chegadas.Count == 0)
             {
-                Line(lines, "FAIL: nenhum texto final em 60 s");
+                Line(lines, "FAIL: nenhum texto final");
                 return Fail;
             }
 
-            Line(lines, $"carga do modelo: {carga.Elapsed.TotalSeconds:0.0} s");
-            Line(lines, $"tempo do fim da fala ate o texto: {espera.Elapsed.TotalSeconds:0.00} s");
-            Line(lines, $"RTF do pipeline: {espera.Elapsed.TotalSeconds / (pcm.Length / 2.0 / sampleRate):0.000}");
-            Line(lines, "TEXTO: " + final.Task.Result);
+            for (var i = 0; i < chegadas.Count; i++)
+            {
+                var (at, text) = chegadas[i];
+                var latencia = ultimaFala is null ? 0 : Math.Max(0, (at - ultimaFala.Value).TotalSeconds);
+                Line(lines, $"[{i + 1}] +{latencia:0.00} s desde a última fala: {text}");
+            }
+
+            Line(lines, $"áudio: {duracao:0.0} s | blocos reconhecidos: {chegadas.Count}");
             return Pass;
         }, lines);
+    }
+
+    private static int Rms16(byte[] pcm)
+    {
+        long soma = 0;
+        var n = pcm.Length / 2;
+        for (var i = 0; i < n; i++)
+        {
+            var sample = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8));
+            soma += (long)sample * sample;
+        }
+
+        return n == 0 ? 0 : (int)Math.Sqrt(soma / (double)n);
     }
 
     private static byte[] ReadWavPcm16(string path, out int sampleRate)
