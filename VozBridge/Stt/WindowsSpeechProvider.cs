@@ -46,6 +46,17 @@ public sealed class WindowsSpeechProvider : ISttProvider
         try
         {
             _recognizer = new SpeechRecognizer(new Language(LanguageTag));
+
+            // Ditado livre exige uma restrição de tópico compilada; sem isso o motor recusa o start.
+            _recognizer.Constraints.Add(
+                new SpeechRecognitionTopicConstraint(SpeechRecognitionScenario.Dictation, "dictation"));
+            var compilacao = await _recognizer.CompileConstraintsAsync();
+            if (compilacao.Status != SpeechRecognitionResultStatus.Success)
+            {
+                throw new SttConnectionException(
+                    $"O motor de fala não compilou as restrições de ditado ({compilacao.Status}).");
+            }
+
             _recognizer.ContinuousRecognitionSession.ResultGenerated += OnResultGenerated;
             _recognizer.ContinuousRecognitionSession.Completed += OnCompleted;
             await _recognizer.ContinuousRecognitionSession.StartAsync();
