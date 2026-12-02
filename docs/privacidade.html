@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade — VozBridge</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0 auto; max-width: 46rem; padding: 2.5rem 1.25rem 4rem;
+         font: 16px/1.65 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.7rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  .meta { color: #666; font-size: .9rem; margin-bottom: 2rem; }
+  ul { padding-left: 1.2rem; }
+  li { margin: .35rem 0; }
+  code { background: rgba(127,127,127,.15); padding: .1em .35em; border-radius: 4px; font-size: .92em; }
+  footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid rgba(127,127,127,.3);
+           font-size: .9rem; color: #666; }
+  @media (prefers-color-scheme: dark) { body { background: #16181c; color: #e6e6e6; } .meta, footer { color: #9aa0a6; } }
+</style>
+</head>
+<body>
+<h1>Política de privacidade — VozBridge</h1>
+<p class="meta">Última atualização: 1º de dezembro de 2026.</p>
+
+<p>O VozBridge é um aplicativo de ditado por voz. Esta política descreve, de forma direta, o que o
+aplicativo faz com os seus dados.</p>
+
+<h2>O que o aplicativo coleta</h2>
+<p>Nada é coletado para nós. Não há telemetria, não há analytics, não há conta de usuário e o
+aplicativo não envia dados para o desenvolvedor.</p>
+
+<h2>Áudio do microfone</h2>
+<ul>
+  <li>O áudio é capturado <strong>somente enquanto o ditado está ativo</strong> (tecla <code>F9</code> liga e desliga).</li>
+  <li>O áudio é mantido <strong>apenas em memória</strong>, durante o ditado.</li>
+  <li><strong>Nenhum áudio é gravado em disco.</strong> O aplicativo não cria arquivos <code>.wav</code>, <code>.pcm</code> ou similares.</li>
+  <li><strong>Provedor local (padrão):</strong> o reconhecimento acontece inteiramente no seu computador
+      (modelo NVIDIA Parakeet TDT executado por sherpa-onnx/ONNX Runtime). O áudio <strong>não sai da máquina</strong>.</li>
+  <li><strong>Provedores em nuvem (opcionais):</strong> se você configurar xAI, OpenRouter, OpenCode, NVIDIA NIM ou
+      um endpoint próprio, o áudio da frase é enviado a esse provedor para transcrição, sob a política de
+      privacidade dele. Essa escolha é feita e pode ser revertida por você em Configurações → Provedor.</li>
+</ul>
+
+<h2>Texto transcrito</h2>
+<ul>
+  <li>O texto é usado para uma única finalidade: inserir no campo que estava em foco quando você ativou
+      o ditado (área de transferência + <code>Ctrl+V</code>, sem Enter).</li>
+  <li>O texto <strong>não</strong> é registrado em log. O log guarda apenas tamanho em caracteres e o título da janela.</li>
+  <li>Se a janela de destino não estiver em foco, o texto fica em memória na fila de pendências e é
+      colado quando você voltar. Essa fila <strong>não</strong> é gravada em disco e não sobrevive ao fechamento do app.</li>
+</ul>
+
+<h2>Configurações e logs</h2>
+<ul>
+  <li>Configuração: <code>%APPDATA%\VozBridge\settings.json</code> (ou o diretório virtualizado do pacote MSIX).</li>
+  <li>Logs: <code>%LOCALAPPDATA%\VozBridge\logs</code> — contêm eventos técnicos, nunca áudio e nunca o texto ditado.</li>
+  <li>Chaves de API <strong>não</strong> são armazenadas em texto: quando informadas na tela, ficam criptografadas
+      com DPAPI para o seu usuário do Windows; alternativamente o aplicativo lê variáveis de ambiente.</li>
+</ul>
+
+<h2>Área de transferência</h2>
+<p>O texto é colocado na área de transferência para ser colado. O conteúdo anterior é restaurado
+~700 ms depois, quando possível.</p>
+
+<h2>Rede</h2>
+<p>O aplicativo acessa a rede apenas se você escolher um provedor em nuvem, ou para baixar o modelo
+do reconhecedor local na primeira configuração.</p>
+
+<h2>Crianças</h2>
+<p>O aplicativo não é direcionado a crianças e não coleta dados pessoais de nenhum usuário.</p>
+
+<h2>Contato</h2>
+<p>Dúvidas: abra uma issue em
+<a href="https://github.com/Jr-Web-Development/voz-bridge/issues">github.com/Jr-Web-Development/voz-bridge/issues</a>.</p>
+
+<footer>VozBridge · editor: Jose Aparecido Ramos Junior</footer>
+</body>
+</html>
