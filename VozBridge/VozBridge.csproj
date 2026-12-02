@@ -18,7 +18,7 @@
     <Description>Ditado por voz nativo para Windows: captura o microfone, transcreve em pt-BR e cola o texto na janela focada.</Description>
     <Copyright>(c) 2026 Jose Aparecido Ramos Junior</Copyright>
     <Version>1.0.1</Version>
-    <FileVersion>1.0.0.0</FileVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <AssemblyVersion>1.0.1.0</AssemblyVersion>
     <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
