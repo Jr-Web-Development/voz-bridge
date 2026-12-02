@@ -9,7 +9,7 @@
   <!-- Publisher já é o real (Partner Center → App identity).
        Name ainda é placeholder: Partner Center mostra o Identity Name no formato
        "<PublisherId>.<AppName>" ao reservar o nome — substituir e regerar o pacote. -->
-  <Identity Name="VozBridge.SUBSTITUA" Publisher="CN=BE0A87AC-65AD-4265-9C1A-128EE74536A7" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="VozBridge.SUBSTITUA" Publisher="CN=BE0A87AC-65AD-4265-9C1A-128EE74536A7" Version="1.0.1.0" ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>VozBridge</DisplayName>

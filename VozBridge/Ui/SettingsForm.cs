@@ -88,6 +88,16 @@ public sealed class SettingsForm : Form
         buttons.Controls.Add(cancel);
 
         Controls.Add(tabs);
+
+        var versao = new Label
+        {
+            Text = $"VozBridge {HelpForm.Versao()} · modelo NVIDIA Parakeet (CC-BY-4.0)",
+            AutoSize = true,
+            Dock = DockStyle.Bottom,
+            ForeColor = SystemColors.GrayText,
+            Padding = new Padding(8, 2, 0, 4),
+        };
+        Controls.Add(versao);
         Controls.Add(buttons);
         AcceptButton = save;
         CancelButton = cancel;

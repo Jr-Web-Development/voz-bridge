@@ -111,6 +111,12 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private void ShowHelp()
+    {
+        using var form = new Ui.HelpForm();
+        form.ShowDialog();
+    }
+
     private void ShowFirstRunWizard(string modelDir)
     {
         using var form = new Ui.FirstRunForm(modelDir);
@@ -123,6 +129,11 @@ public sealed class TrayApplicationContext : ApplicationContext
         catch (Exception ex)
         {
             Diagnostics.Log.Error("Falha ao salvar o estado da primeira execução", ex);
+        }
+
+        if (result == DialogResult.OK && form.ModeloBaixado)
+        {
+            ShowBalloon("Modelo pronto. Abra um campo de texto e aperte F9 para ditar.");
         }
 
         if (result == DialogResult.OK && form.ModeloBaixado)
@@ -162,6 +173,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         var unloadItem = new ToolStripMenuItem("Liberar modelo da memória");
         unloadItem.Click += (_, _) => ReleaseModels();
         _menu.Items.Add(unloadItem);
+
+        var helpItem = new ToolStripMenuItem("Ajuda e sobre…");
+        helpItem.Click += (_, _) => ShowHelp();
+        _menu.Items.Add(helpItem);
 
         _menu.Items.Add(new ToolStripSeparator());
         var exitItem = new ToolStripMenuItem("Sair");

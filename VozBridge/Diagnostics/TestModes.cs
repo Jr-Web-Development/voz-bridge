@@ -572,6 +572,15 @@ public static class TestModes
                 wizard.Close();
             }
 
+            using (var ajuda = new Ui.HelpForm())
+            {
+                ajuda.Show();
+                System.Windows.Forms.Application.DoEvents();
+                SaveBitmap(ajuda, Path.Combine(outDir, "ajuda.png"));
+                Line(lines, "  ajuda.png");
+                ajuda.Close();
+            }
+
             Line(lines, $"PASS: capturas em {outDir}");
             return Pass;
         }
