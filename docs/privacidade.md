@@ -33,7 +33,9 @@ aplicativo não envia dados para o desenvolvedor.
 
 - Configuração: `%APPDATA%\VozBridge\settings.json` (ou o diretório virtualizado do pacote MSIX).
 - Logs: `%LOCALAPPDATA%\VozBridge\logs` — contêm eventos técnicos, nunca áudio e nunca o texto ditado.
-- Chaves de API **não** são armazenadas: o aplicativo lê variáveis de ambiente do usuário.
+- Chaves de API informadas **na tela** são guardadas criptografadas com **DPAPI** (escopo do seu
+  usuário do Windows) em `%APPDATA%\VozBridge\keys.json`; alternativamente, o aplicativo lê a
+  variável de ambiente do provedor. A chave nunca é gravada em log nem em texto puro.
 
 ## Área de transferência
 
