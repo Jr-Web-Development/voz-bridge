@@ -25,7 +25,7 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
 - Sugestões para palavras fora do dicionário, com aplicação opcional.
 
 **Rápido no dia a dia**
-- ~1 segundo entre o fim da frase e o texto na tela em notebook comum (medido em i7-8565U).
+- Nas medições feitas em notebook i7-8565U: ~1 s entre o fim da fala e o texto na tela.
 - Detecta o fim da fala automaticamente (Silero VAD), sem precisar apertar nada entre frases.
 - Fila inteligente: se você trocar de janela enquanto fala, o texto entra quando voltar.
 
