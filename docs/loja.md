@@ -24,8 +24,8 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
   jargão técnico como Laravel, webhook, commit, branch.
 - Sugestões para palavras fora do dicionário, com aplicação opcional.
 
-**Rápido no dia a dia**
-- Nas medições feitas em notebook i7-8565U: ~1 s entre o fim da fala e o texto na tela.
+**Como funciona no uso**
+- Reconhecimento em CPU, sem placa de vídeo dedicada.
 - Detecta o fim da fala automaticamente (Silero VAD), sem precisar apertar nada entre frases.
 - Fila inteligente: se você trocar de janela enquanto fala, o texto entra quando voltar.
 
