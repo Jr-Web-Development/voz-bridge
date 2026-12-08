@@ -607,6 +607,14 @@ public static class TestModes
                         System.Windows.Forms.Application.DoEvents();
                         SaveBitmap(tabsPeq.TabPages[0], Path.Combine(outDir, "configuracoes-1-geral-janela-menor.png"));
                         Line(lines, "  configuracoes-1-geral-janela-menor.png");
+
+                        if (tabsPeq.TabPages.Count > 1)
+                        {
+                            tabsPeq.SelectedIndex = 1;
+                            System.Windows.Forms.Application.DoEvents();
+                            SaveBitmap(tabsPeq.TabPages[1], Path.Combine(outDir, "configuracoes-2-provedor-janela-menor.png"));
+                            Line(lines, "  configuracoes-2-provedor-janela-menor.png");
+                        }
                     }
 
                     pequena.Close();
