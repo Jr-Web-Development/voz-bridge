@@ -28,6 +28,7 @@ public sealed class SettingsForm : Form
     private readonly Button _listModels = new() { Text = "Listar…", AutoSize = true };
     private readonly Label _modelStatus = new();
     private readonly TextBox _keyEnv = new();
+    private readonly Label _keyEnvValue = new() { AutoSize = true, Padding = new Padding(0, 5, 0, 0) };
     private readonly Label _keyEnvHint = new();
     private readonly TextBox _language = new();
     private readonly CheckBox _sendPrompt = new();
@@ -131,6 +132,7 @@ public sealed class SettingsForm : Form
         hotkeyRow.Controls.Add(capture);
 
         AddRow(table, "Atalho principal", hotkeyRow);
+        AddHint(table, "Tecla que liga e desliga o ditado. Clique em Capturar… e aperte a tecla desejada.");
         AddRow(table, "Emergência (fixo)", new Label
         {
             Text = AppSettings.EmergencyHotkey,
@@ -139,24 +141,30 @@ public sealed class SettingsForm : Form
             Padding = new Padding(0, 6, 0, 0),
         });
 
+        AddHint(table, "Interrompe o ditado na hora, sem perder o texto que já foi capturado.");
         _pasteChord.DropDownStyle = ComboBoxStyle.DropDownList;
         _pasteChord.Items.AddRange(new object[] { "Ctrl+V", "Ctrl+Shift+V" });
         _pasteChord.Width = 160;
         AddRow(table, "Tecla de colagem", _pasteChord);
+        AddHint(table, "Em terminais que ignoram Ctrl+V, use Ctrl+Shift+V.");
 
         _endpointing.Minimum = AppSettings.MinEndpointingMs;
         _endpointing.Maximum = AppSettings.MaxEndpointingMs;
         _endpointing.Increment = 50;
         _endpointing.Width = 100;
         AddRow(table, "Pausa que encerra a frase (ms)", _endpointing);
+        AddHint(table, "Silêncio que fecha a frase. Menor = resposta mais rápida e mais risco de cortar "
+                     + "em pausas curtas. Recomendado 300 ms.");
 
         _threshold.Minimum = AppSettings.MinSpeechThreshold;
         _threshold.Maximum = AppSettings.MaxSpeechThreshold;
         _threshold.Increment = 50;
         _threshold.Width = 100;
-        AddRow(table, "Limiar de fala (RMS)", _threshold);
+        AddRow(table, "Sensibilidade do microfone (modo RMS)", _threshold);
+        AddHint(table, "Volume mínimo para contar como fala. Só vale quando o Silero VAD está desligado.");
 
         AddRow(table, "Segmentação", _useVad);
+        AddHint(table, "Detector de voz que separa fala de ruído (recomendado). Desmarcado, usa o volume (RMS).");
 
         _vadThreshold.DecimalPlaces = 2;
         _vadThreshold.Increment = 0.05m;
@@ -164,12 +172,14 @@ public sealed class SettingsForm : Form
         _vadThreshold.Maximum = 0.95m;
         _vadThreshold.Width = 100;
         AddRow(table, "Limiar do Silero VAD", _vadThreshold);
+        AddHint(table, "Faixa 0,05–0,95. Menor corta em pausas mais curtas; maior junta frases.");
 
         if (!File.Exists(SherpaLocalProvider.SileroVadPath))
         {
             _useVad.Text = "Silero VAD (modelo ausente: baixe silero_vad.onnx)";
         }
 
+        FinishTable(table);
         page.Controls.Add(table);
         return page;
     }
@@ -191,6 +201,7 @@ public sealed class SettingsForm : Form
 
         _baseUrl.Width = 380;
         AddRow(table, "Base URL", _baseUrl);
+        AddHint(table, "Endereço do provedor em nuvem (aparece só para provedores que usam internet).");
 
         _model.DropDownStyle = ComboBoxStyle.DropDown;
         _model.Width = 300;
@@ -198,6 +209,7 @@ public sealed class SettingsForm : Form
         modelRow.Controls.Add(_model);
         modelRow.Controls.Add(_listModels);
         AddRow(table, "Modelo", modelRow);
+        AddHint(table, "Nome do modelo do provedor. Use Listar… para consultar o catálogo.");
         _listModels.Click += OnListModels;
 
         _modelStatus.AutoSize = true;
@@ -205,7 +217,10 @@ public sealed class SettingsForm : Form
         AddRow(table, "", _modelStatus);
 
         _keyEnv.Width = 380;
-        AddRow(table, "Chave salva como", _keyEnv);
+        var keyEnvRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        keyEnvRow.Controls.Add(_keyEnvValue);
+        keyEnvRow.Controls.Add(_keyEnv);
+        AddRow(table, "Chave salva como", keyEnvRow);
 
         _keyEnvHint.AutoSize = true;
         _keyEnvHint.MaximumSize = new Size(560, 0);
@@ -226,11 +241,13 @@ public sealed class SettingsForm : Form
 
         _language.Width = 120;
         AddRow(table, "Idioma", _language);
+        AddHint(table, "Idioma enviado ao provedor (ex.: pt). Não afeta o modelo local.");
 
         _sendPrompt.Text = "Enviar prompt/vocabulário";
         _sendPrompt.Enabled = true;
         _sendPrompt.AutoSize = true;
         AddRow(table, "", _sendPrompt);
+        AddHint(table, "Envia seus termos como dica ao provedor em nuvem. O modelo local não usa vocabulário.");
 
         // O campo serve Vosk E Parakeet: rótulo genérico. WrapContents evita que o botão
         // seja cortado quando a janela é estreita (a captura da Store usa 1400 px, mas o
@@ -250,6 +267,7 @@ public sealed class SettingsForm : Form
         _voskStatus.ForeColor = SystemColors.GrayText;
         AddRow(table, "", _voskStatus);
 
+        FinishTable(table);
         page.Controls.Add(table);
         return page;
     }
@@ -508,17 +526,53 @@ public sealed class SettingsForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             Padding = new Padding(12),
-            AutoScroll = true,
+            AutoScroll = false,
         };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         return table;
     }
 
+    /// <summary>Linha de texto cinza abaixo de um campo, explicando o que ele faz.</summary>
+    private static void AddHint(TableLayoutPanel table, string text, int column = 1)
+    {
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var row = table.RowStyles.Count - 1;
+        if (table.RowCount < row + 1)
+        {
+            table.RowCount = row + 1;
+        }
+
+        table.Controls.Add(new Label
+        {
+            Text = text,
+            AutoSize = true,
+            MaximumSize = new Size(620, 0),
+            ForeColor = SystemColors.GrayText,
+            Margin = new Padding(0, 0, 0, 10),
+            Anchor = AnchorStyles.Left | AnchorStyles.Top,
+        }, column, row);
+    }
+
+    /// <summary>
+    /// Adiciona uma linha final vazia com 100% da sobra. Sem isso, o TableLayoutPanel Dock=Fill
+    /// estica a última linha e o texto dela aparece centrado no rodapé, longe do campo.
+    /// </summary>
+    private static void FinishTable(TableLayoutPanel table)
+    {
+        table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        table.RowCount = table.RowStyles.Count;
+    }
+
     private static void AddRow(TableLayoutPanel table, string label, Control control)
     {
-        var row = table.RowCount++;
         table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var row = table.RowStyles.Count - 1;
+        if (table.RowCount < row + 1)
+        {
+            table.RowCount = row + 1;
+        }
+
         if (!string.IsNullOrEmpty(label))
         {
             table.Controls.Add(new Label
@@ -530,7 +584,7 @@ public sealed class SettingsForm : Form
             }, 0, row);
         }
 
-        control.Anchor = AnchorStyles.Left;
+        control.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         table.Controls.Add(control, 1, row);
     }
 
@@ -631,6 +685,12 @@ public sealed class SettingsForm : Form
         _keyEnv.Enabled = !local;
         // Nome fixo por provedor: evita chave salva sob nome órfão quando o usuário renomeia.
         _keyEnv.ReadOnly = item.Preset.Id != "custom";
+        var editavel = item.Preset.Id == "custom";
+        _keyEnv.Visible = editavel;
+        _keyEnvValue.Visible = !editavel;
+        _keyEnvValue.Text = string.IsNullOrWhiteSpace(config.KeyEnv)
+            ? (local ? "— (modelo local não usa chave)" : "— (sem nome definido)")
+            : config.KeyEnv;
         _keyEnvHint.Text = local
             ? ""   // a dica "Modelo local não usa chave" já aparece no campo da chave
             : item.Preset.Id == "custom"
