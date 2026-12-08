@@ -120,9 +120,14 @@ public sealed class DictationController : IAsyncDisposable
         return (before, after);
     }
 
-    public Task ToggleAsync() => IsDictating ? StopAsync() : StartAsync();
+    /// <param name="permitirUltimoAlvo">
+    /// Só o menu da bandeja passa true: ali o foco está na barra de tarefas e o alvo é a última
+    /// janela externa ativa. O F9 direto mantém a recusa quando não há janela válida em foco.
+    /// </param>
+    public Task ToggleAsync(bool permitirUltimoAlvo = false) =>
+        IsDictating ? StopAsync() : StartAsync(permitirUltimoAlvo);
 
-    public async Task StartAsync()
+    public async Task StartAsync(bool permitirUltimoAlvo = false)
     {
         if (_transitioning || IsDictating)
         {
@@ -132,7 +137,8 @@ public sealed class DictationController : IAsyncDisposable
         if (!TargetWindow.TryCapture(out var target, out var error))
         {
             // Atalho/menu com o foco na bandeja: usa a última janela externa que estava ativa.
-            if (_ultimoAlvo is { } anterior && TargetWindow.TryValidate(anterior.Hwnd, out var validado, out _))
+            if (permitirUltimoAlvo && _ultimoAlvo is { } anterior
+                && TargetWindow.TryValidate(anterior.Hwnd, out var validado, out _))
             {
                 target = validado;
                 Notify?.Invoke($"Ditado na última janela ativa: {validado.Title}.");

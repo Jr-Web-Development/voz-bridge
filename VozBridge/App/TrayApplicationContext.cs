@@ -55,9 +55,9 @@ public sealed class TrayApplicationContext : ApplicationContext
         _tray.Text = StatusPresenter.Tooltip(StatusPresenter.Describe(DictationState.Disabled));
         _tray.ContextMenuStrip = _menu;
         _tray.Visible = true;
-        _tray.DoubleClick += (_, _) => ToggleDictation();
+        _tray.DoubleClick += (_, _) => ToggleDictation(doMenu: true);
 
-        _hotkeys.PrimaryPressed += ToggleDictation;
+        _hotkeys.PrimaryPressed += () => ToggleDictation();
         _hotkeys.EmergencyPressed += EmergencyStop;
         var registration = _hotkeys.Register(_settings.PrimaryHotkey);
         if (!registration.PrimaryOk)
@@ -149,7 +149,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _menu.Items.Add(_statusItem);
         _menu.Items.Add(new ToolStripSeparator());
 
-        _toggleItem.Click += (_, _) => ToggleDictation();
+        _toggleItem.Click += (_, _) => ToggleDictation(doMenu: true);
         _menu.Items.Add(_toggleItem);
 
         _pasteItem.Click += async (_, _) => await PastePendingAsync();
@@ -187,16 +187,16 @@ public sealed class TrayApplicationContext : ApplicationContext
         _menu.Opening += (_, _) => UpdateTray();
     }
 
-    private void ToggleDictation()
+    private void ToggleDictation(bool doMenu = false)
     {
-        _ = ToggleDictationAsync();
+        _ = ToggleDictationAsync(doMenu);
     }
 
-    private async Task ToggleDictationAsync()
+    private async Task ToggleDictationAsync(bool doMenu)
     {
         try
         {
-            await _controller.ToggleAsync();
+            await _controller.ToggleAsync(doMenu);
         }
         catch (Exception ex)
         {
