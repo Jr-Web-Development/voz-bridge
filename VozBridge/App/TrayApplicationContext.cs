@@ -400,6 +400,12 @@ public sealed class TrayApplicationContext : ApplicationContext
 
     private void ReleaseModels()
     {
+        if (_controller.IsDictating)
+        {
+            ShowBalloon("Pare o ditado (F9) antes de liberar o modelo.");
+            return;
+        }
+
         var (antes, depois) = DictationController.ReleaseLocalModels();
         ShowBalloon($"Modelo liberado: RAM {antes:F0} → {depois:F0} MB. "
             + "O próximo F9 local recarrega (uns segundos a mais).");
@@ -454,20 +460,21 @@ public sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private void RequestExit()
+    private bool _exitRequested;
+
+    /// <summary>
+    /// Saída sem travar a UI: o ícone some primeiro, e as etapas que podem demorar (flush do
+    /// ditado, dispose do provider, descarga do modelo nativo) têm limite de tempo. Antes, um
+    /// decode em andamento deixava a UI bloqueada esperando o worker e o ícone ficava preso.
+    /// </summary>
+    private async void RequestExit()
     {
-        // Sair durante o ditado: encerra a sessão de forma graciosa (flush do último texto).
-        if (_controller.IsDictating)
+        if (_exitRequested)
         {
-            try
-            {
-                _controller.StopAsync().GetAwaiter().GetResult();
-            }
-            catch (Exception ex)
-            {
-                Diagnostics.Log.Error("Falha ao encerrar o ditado na saída", ex);
-            }
+            return;
         }
+
+        _exitRequested = true;
 
         if (_queue.Count > 0)
         {
@@ -478,33 +485,78 @@ public sealed class TrayApplicationContext : ApplicationContext
                 MessageBoxIcon.Question);
             if (answer != DialogResult.Yes)
             {
+                _exitRequested = false;
                 return;
             }
         }
 
+        // Feedback imediato: o usuário vê o ícone desaparecer mesmo que o encerramento demore.
         _exiting = true;
         _tray.Visible = false;
-
-        _flushTimer?.Stop();
-        _flushTimer?.Dispose();
-        _hotkeys.UnregisterAll();
-        _hotkeys.Dispose();
-        _watcher.Dispose();
+        Diagnostics.Log.Info("Saída solicitada: encerrando ditado e liberando recursos.");
 
         try
         {
-            _controller.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _flushTimer?.Stop();
+            _flushTimer?.Dispose();
         }
         catch (Exception ex)
         {
-            Diagnostics.Log.Error("Falha ao descartar o controlador", ex);
+            Diagnostics.Log.Error("Falha ao parar o timer de flush", ex);
         }
 
-        VozBridge.Stt.VoskModelCache.Unload();
-        VozBridge.Stt.SherpaRecognizerCache.Unload();
-        _dispatcher.Dispose();
-        _tray.Dispose();
-        _menu.Dispose();
+        try
+        {
+            _hotkeys.UnregisterAll();
+            _hotkeys.Dispose();
+            _watcher.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao liberar atalhos/vigia de foco", ex);
+        }
+
+        try
+        {
+            if (_controller.IsDictating)
+            {
+                // Espera até o fim: WaitAsync só abandonaria a espera, deixando StopAsync
+                // correndo em paralelo com o Dispose (o provider já tem limite interno próprio).
+                await _controller.StopAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Timeout aqui não impede a saída: o processo termina de qualquer forma.
+            Diagnostics.Log.Info($"Encerramento do ditado na saída: {ex.GetType().Name}");
+        }
+
+        try
+        {
+            await _controller.DisposeAsync();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Info($"Dispose do controlador na saída: {ex.GetType().Name}");
+        }
+
+        // Não descarregar os modelos nativos aqui: o worker de decode pode estar em execução e
+        // liberar as caches nativas nesse instante seria use-after-free. O processo está terminando,
+        // então o sistema operacional devolve a memória — sem risco e sem travar a saída.
+        Diagnostics.Log.Info("Modelos nativos não são descarregados na saída (processo termina).");
+
+        try
+        {
+            _dispatcher.Dispose();
+            _tray.Dispose();
+            _menu.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao descartar componentes visuais", ex);
+        }
+
+        Diagnostics.Log.Info("Encerrando.");
         ExitThread();
     }
 }

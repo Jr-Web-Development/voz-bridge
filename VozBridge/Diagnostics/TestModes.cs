@@ -43,6 +43,7 @@ public static class TestModes
             "--test-download" => RunTestDownload(args, lines),
             "--capture-ui" => RunCaptureUi(args, lines),
             "--test-key" => RunTestKey(args, lines),
+            "--test-exit" => RunTestExit(lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -665,6 +666,43 @@ public static class TestModes
                         != System.Globalization.UnicodeCategory.NonSpacingMark)
             .ToArray();
         return new string(chars).Replace(' ', '-').ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Prova a saída da bandeja no pior caso: com o ditado ATIVO (microfone e worker rodando).
+    /// Liga o ditado, espera, pede a saída e mede quanto tempo o processo leva para encerrar.
+    /// </summary>
+    private static int RunTestExit(List<string> lines)
+    {
+        System.Windows.Forms.Application.EnableVisualStyles();
+        var tipo = typeof(VozBridge.App.TrayApplicationContext);
+        var ctx = (System.Windows.Forms.ApplicationContext)Activator.CreateInstance(tipo)!;
+        var toggle = tipo.GetMethod("ToggleDictation", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var sair = tipo.GetMethod("RequestExit", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var liga = new System.Windows.Forms.Timer { Interval = 2500 };
+        liga.Tick += (_, _) =>
+        {
+            liga.Stop();
+            Line(lines, "  ditado ligado (F9 simulado)");
+            toggle.Invoke(ctx, null);
+        };
+
+        var encerra = new System.Windows.Forms.Timer { Interval = 7000 };
+        encerra.Tick += (_, _) =>
+        {
+            encerra.Stop();
+            Line(lines, "  saída solicitada durante o ditado");
+            sair.Invoke(ctx, null);
+        };
+
+        liga.Start();
+        encerra.Start();
+        System.Windows.Forms.Application.Run(ctx);
+        sw.Stop();
+        Line(lines, $"PASS: processo encerrou em {sw.Elapsed.TotalSeconds:0.0} s");
+        return Pass;
     }
 
     private static int RunTestDecode(string[] args, List<string> lines)

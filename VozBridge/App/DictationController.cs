@@ -88,8 +88,23 @@ public sealed class DictationController : IAsyncDisposable
             proc.Refresh();
             before = proc.WorkingSet64 / 1048576.0;
 
-            SherpaRecognizerCache.Unload();
-            VoskModelCache.Unload();
+            // Só descarrega com o lock de decode livre: soltar as caches nativas durante um
+            // decode em andamento seria use-after-free.
+            if (!System.Threading.Monitor.TryEnter(SherpaRecognizerCache.DecodeLock, 0))
+            {
+                Diagnostics.Log.Info("Liberação do modelo ignorada: decode em andamento.");
+                return (before, before);
+            }
+
+            try
+            {
+                SherpaRecognizerCache.Unload();
+                VoskModelCache.Unload();
+            }
+            finally
+            {
+                System.Threading.Monitor.Exit(SherpaRecognizerCache.DecodeLock);
+            }
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
