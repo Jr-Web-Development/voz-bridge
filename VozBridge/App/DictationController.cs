@@ -27,6 +27,11 @@ public sealed class DictationController : IAsyncDisposable
     private IntPtr _lastHwnd = IntPtr.Zero;
     private bool _transitioning;
 
+    private DateTimeOffset _ultimoSalvamentoDePalavras = DateTimeOffset.MinValue;
+
+    /// <summary>Chamado quando a lista de palavras a revisar muda (o app grava no disco).</summary>
+    public Action? SettingsChanged { get; set; }
+
     public DictationController(
         UiDispatcher dispatcher,
         AppSettings settings,
@@ -564,6 +569,22 @@ public sealed class DictationController : IAsyncDisposable
         foreach (var word in unknown)
         {
             _unknownWords[word] = _unknownWords.TryGetValue(word, out var n) ? n + 1 : 1;
+            _settings.PendingWords[word] = _unknownWords[word];
+        }
+
+        // Grava no máximo a cada 5 s: ditado contínuo não deve escrever JSON a cada palavra.
+        if (DateTimeOffset.Now - _ultimoSalvamentoDePalavras > TimeSpan.FromSeconds(5))
+        {
+            _ultimoSalvamentoDePalavras = DateTimeOffset.Now;
+            _settings.Normalize();
+            try
+            {
+                SettingsChanged?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Error("Falha ao salvar as palavras a revisar", ex);
+            }
         }
 
         // Mostra a sugestão de grafia quando existir (ex.: Tudu -> tudo), para o usuário só

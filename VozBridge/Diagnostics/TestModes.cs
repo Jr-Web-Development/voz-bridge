@@ -45,6 +45,7 @@ public static class TestModes
             "--test-key" => RunTestKey(args, lines),
             "--test-exit" => RunTestExit(lines),
             "--test-model-path" => RunTestModelPath(args, lines),
+            "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -636,6 +637,13 @@ public static class TestModes
             "GitHub", "webhook", "commit", "branch", "pull request", "deploy", "terminal", "API",
         };
 
+        settings.PendingWords = new Dictionary<string, int>
+        {
+            ["webhok"] = 3,
+            ["Nilmaros"] = 2,
+            ["deploye"] = 1,
+        };
+
         var cfg = settings.ProviderOrDefault("parakeet");
         cfg.ModelPath = @"C:\Modelos\parakeet-tdt-0.6b-v3";
         settings.Providers["parakeet"] = cfg;
@@ -700,6 +708,31 @@ public static class TestModes
     /// Liga o ditado, espera, pede a saída e mede quanto tempo o processo leva para encerrar.
     /// </summary>
     /// <summary>Valida uma pasta de modelo Parakeet (usado para provar a checagem do seletor).</summary>
+    /// <summary>Prova que a lista de palavras a revisar sobrevive a salvar/carregar.</summary>
+    private static int RunTestPending(List<string> lines)
+    {
+        var store = new SettingsStore();
+        var original = store.Load();
+        var backup = original.Clone();
+        try
+        {
+            original.PendingWords["palavraDeTeste"] = 2;
+            original.Normalize();
+            store.Save(original);
+
+            var relido = new SettingsStore().Load();
+            var ok = relido.PendingWords.TryGetValue("palavraDeTeste", out var n) && n == 2;
+            Line(lines, $"{(ok ? "PASS" : "FAIL")}: palavraDeTeste={(ok ? n.ToString() : "ausente")} "
+                        + $"| total={relido.PendingWords.Count}");
+            return ok ? Pass : Fail;
+        }
+        finally
+        {
+            backup.Normalize();
+            store.Save(backup);
+        }
+    }
+
     private static int RunTestModelPath(string[] args, List<string> lines)
     {
         var dir = ReadOption(args, "--dir") ?? ProviderPresets.DefaultParakeetModelPath();

@@ -45,6 +45,7 @@ public sealed class TrayApplicationContext : ApplicationContext
         _queue = new PendingQueue(_inserter);
         _watcher = new ForegroundWatcher(_dispatcher);
         _controller = new DictationController(_dispatcher, _settings, _inserter, _queue);
+        _controller.SettingsChanged = () => _store.Save(_settings);
         _controller.StateChanged += UpdateTray;
         _controller.Notify += ShowBalloon;
 

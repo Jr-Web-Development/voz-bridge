@@ -55,6 +55,12 @@ public sealed class AppSettings
 
     public float VadThreshold { get; set; } = 0.3f;
 
+    /// <summary>
+    /// Palavras que o reconhecedor devolveu fora do dicionário pt-BR e o usuário ainda não tratou,
+    /// com a contagem de ocorrências. Alimenta a lista "Palavras para revisar" em Vocabulário.
+    /// </summary>
+    public Dictionary<string, int> PendingWords { get; set; } = new();
+
     /// <summary>Assistente de primeira execução já foi mostrado (não repetir a cada abertura).</summary>
     public bool FirstRunShown { get; set; }
 
@@ -87,6 +93,7 @@ public sealed class AppSettings
         UseSileroVad = UseSileroVad,
         VadThreshold = VadThreshold,
         FirstRunShown = FirstRunShown,
+        PendingWords = new Dictionary<string, int>(PendingWords),
         AutoApplySuggestions = AutoApplySuggestions,
         Terms = Terms.ToList(),
         Corrections = Corrections.Select(c => c.Clone()).ToList(),
@@ -109,6 +116,13 @@ public sealed class AppSettings
             .Where(c => !string.IsNullOrWhiteSpace(c.From))
             .Select(c => new CorrectionRule { From = c.From.Trim(), To = c.To?.Trim() ?? "" })
             .ToList();
+
+        PendingWords ??= new Dictionary<string, int>();
+        PendingWords = PendingWords
+            .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Key.Length <= 60 && kv.Value > 0)
+            .OrderByDescending(kv => kv.Value)
+            .Take(200)
+            .ToDictionary(kv => kv.Key.Trim(), kv => kv.Value);
 
         Providers ??= new Dictionary<string, ProviderConfig>();
         foreach (var preset in ProviderPresets.All)

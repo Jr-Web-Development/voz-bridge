@@ -41,6 +41,8 @@ public sealed class SettingsForm : Form
     private readonly Label _termsHint = new();
 
     private readonly DataGridView _correctionsGrid = new();
+    private readonly ListBox _pendingWords = new();
+    private readonly Label _pendingInfo = new() { AutoSize = true, ForeColor = SystemColors.GrayText };
     private readonly Button _wordsDownload = new() { Text = "Baixar lista de palavras pt-BR (3 MB)", AutoSize = true };
     private readonly CheckBox _autoApply = new()
     {
@@ -252,6 +254,71 @@ public sealed class SettingsForm : Form
         return page;
     }
 
+    private void RefreshPendentes()
+    {
+        _pendingWords.BeginUpdate();
+        _pendingWords.Items.Clear();
+        foreach (var (palavra, vezes) in _working.PendingWords.OrderByDescending(kv => kv.Value).Take(200))
+        {
+            _pendingWords.Items.Add(vezes > 1 ? $"{palavra}  ({vezes}×)" : palavra);
+        }
+
+        _pendingWords.EndUpdate();
+
+        _pendingInfo.Text = _pendingWords.Items.Count == 0
+            ? "Nada pendente. Palavras desconhecidas aparecem aqui automaticamente durante o ditado."
+            : $"{_pendingWords.Items.Count} palavra(s). Selecione e use \"Corrigir palavra…\".";
+    }
+
+    private void CorrigirPendente()
+    {
+        var escolhida = TextoSelecionado();
+        if (escolhida is null)
+        {
+            _pendingInfo.Text = "Selecione uma palavra na lista.";
+            return;
+        }
+
+        var correta = Ui.TextPrompt.Ask(
+            "Corrigir palavra",
+            $"Como \"{escolhida}\" deveria ser escrito?",
+            SpellingHints.SuggestClosest(escolhida) ?? "",
+            "Vira uma regra em Correções e passa a valer nos próximos ditados.");
+        if (string.IsNullOrWhiteSpace(correta))
+        {
+            return;
+        }
+
+        _correctionsGrid.Rows.Add(escolhida, correta);
+        _working.PendingWords.Remove(escolhida);
+        _working.Corrections = ReadCorrections();
+        RefreshPendentes();
+        _pendingInfo.Text = $"Correção adicionada: {escolhida} → {correta} (aba Correções).";
+    }
+
+    private void IgnorarPendente()
+    {
+        var escolhida = TextoSelecionado();
+        if (escolhida is null)
+        {
+            return;
+        }
+
+        _working.PendingWords.Remove(escolhida);
+        RefreshPendentes();
+    }
+
+    private string? TextoSelecionado()
+    {
+        if (_pendingWords.SelectedItem is not string texto)
+        {
+            return null;
+        }
+
+        var partes = texto.Split("  (");
+        return partes[0].Trim();
+    }
+
     private TabPage BuildTermsTab()
     {
         var page = new TabPage("Vocabulário");
@@ -291,7 +358,46 @@ public sealed class SettingsForm : Form
         _termsHint.ForeColor = SystemColors.GrayText;
         layout.Controls.Add(_termsHint, 0, 3);
 
-        page.Controls.Add(layout);
+        var revisar = new GroupBox
+        {
+            Text = "Palavras para revisar (o reconhecedor devolveu fora do dicionário)",
+            Dock = DockStyle.Fill,
+            Padding = new Padding(8),
+        };
+
+        _pendingWords.Dock = DockStyle.Fill;
+        _pendingWords.IntegralHeight = false;
+        revisar.Controls.Add(_pendingWords);
+
+        var acoes = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Bottom, WrapContents = true };
+        var corrigir = new Button { Text = "Corrigir palavra…", AutoSize = true };
+        corrigir.Click += (_, _) => CorrigirPendente();
+        var ignorar = new Button { Text = "Ignorar", AutoSize = true };
+        ignorar.Click += (_, _) => IgnorarPendente();
+        var limpar = new Button { Text = "Limpar lista", AutoSize = true };
+        limpar.Click += (_, _) =>
+        {
+            _working.PendingWords.Clear();
+            RefreshPendentes();
+        };
+        _pendingInfo.AutoSize = true;
+        _pendingInfo.MaximumSize = new Size(700, 0);
+        acoes.Controls.Add(corrigir);
+        acoes.Controls.Add(ignorar);
+        acoes.Controls.Add(limpar);
+        revisar.Controls.Add(acoes);
+        revisar.Controls.Add(_pendingInfo);
+
+        var split = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterWidth = 6,
+        };
+        split.Panel1.Controls.Add(layout);
+        split.Panel2.Controls.Add(revisar);
+        page.Controls.Add(split);
+
         return page;
     }
 
@@ -387,6 +493,7 @@ public sealed class SettingsForm : Form
 
     private void LoadSettingsIntoControls()
     {
+        // (a lista depende de _working.PendingWords, carregado logo abaixo)
         _hotkeyBox.Text = _working.PrimaryHotkey;
         _pasteChord.SelectedItem = _working.PasteChord == "Ctrl+Shift+V" ? "Ctrl+Shift+V" : "Ctrl+V";
         _endpointing.Value = Math.Clamp(
@@ -430,6 +537,8 @@ public sealed class SettingsForm : Form
         {
             _correctionsGrid.Rows.Add(rule.From, rule.To);
         }
+
+        RefreshPendentes();
     }
 
     private void OnProviderChanged(object? sender, EventArgs e)
