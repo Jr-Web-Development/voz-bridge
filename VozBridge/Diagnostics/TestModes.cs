@@ -532,8 +532,10 @@ public static class TestModes
             var settings = DemoProfile();
             // A Store exige capturas de no mínimo 1366x768.
             // folga para que a ÁREA da aba (que perde bordas/cabeçalho) fique >= 1366x768
-            var largura = 1400;
-            var altura = 860;
+            // folga para a área da aba passar de 1366x768 exigidos pela Store (o rodapé de versão
+            // e o cabeçalho das abas consomem altura)
+            var largura = 1440;
+            var altura = 940;
             using (var form = new Ui.SettingsForm(settings, _ => (true, null)))
             {
                 form.ClientSize = new Size(largura, altura);
@@ -641,8 +643,8 @@ public static class TestModes
             {
                 ajuda.Show();
                 System.Windows.Forms.Application.DoEvents();
-                SaveBitmap(ajuda, Path.Combine(outDir, "ajuda.png"));
-                Line(lines, "  ajuda.png");
+                SaveBitmapOnCanvas(ajuda, Path.Combine(outDir, "ajuda.png"), 1366, 768);
+                Line(lines, "  ajuda.png (canvas 1366x768)");
                 ajuda.Close();
             }
 
