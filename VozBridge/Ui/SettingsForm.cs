@@ -330,9 +330,10 @@ public sealed class SettingsForm : Form
         RefreshPendentes();
         var localAgora = ProviderPresets.TransportOf(_working.ProviderId) == SttTransport.SherpaLocal;
         _pendingInfo.Text = localAgora
-            ? $"\"{escolhida}\" adicionado ao vocabulário (vale para provedores em nuvem; o modelo "
-              + "local não usa vocabulário — para o local, use Correções)."
-            : $"\"{escolhida}\" adicionado ao vocabulário.";
+            ? $"\"{escolhida}\" adicionado ao vocabulário: não muda o que o modelo reconhece, mas a "
+              + "palavra deixa de voltar para esta lista. Se a grafia continua saindo errada, crie a "
+              + "regra em Correções."
+            : $"\"{escolhida}\" adicionado ao vocabulário (também é enviado ao provedor como dica).";
     }
 
     private void IgnorarPendente()
@@ -652,7 +653,8 @@ public sealed class SettingsForm : Form
                     : $"Sem chave salva ({config.KeyEnv}). Você pode colar aqui.";
         _listModels.Enabled = transport == SttTransport.OpenAiBatch;
         _termsHint.Text = local
-            ? "Modelo local NÃO usa vocabulário (não aprende seu jeito de falar). Para corrigir "
+            ? "Modelo local não usa vocabulário para reconhecer (não aprende seu jeito de falar), "
+              + "mas termos aqui evitam que a palavra volte à lista de revisão. Para corrigir "
               + "erros recorrentes, use a aba Correções (De → Para)."
             : "Neste provedor o vocabulário é enviado para enviesar o reconhecimento "
               + "(keyterm/prompt). Correções continuam valendo para todos os provedores.";
