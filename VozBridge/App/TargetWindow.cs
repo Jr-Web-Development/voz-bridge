@@ -17,12 +17,15 @@ public readonly record struct TargetWindow(IntPtr Hwnd, uint Pid, string Title)
         "Windows.UI.Core.CoreWindow",
     };
 
-    public static bool TryCapture(out TargetWindow target, out string? error)
+    public static bool TryCapture(out TargetWindow target, out string? error) =>
+        TryValidate(NativeMethods.GetForegroundWindow(), out target, out error);
+
+    /// <summary>Valida uma janela específica (usada para lembrar o último alvo válido).</summary>
+    public static bool TryValidate(IntPtr hwnd, out TargetWindow target, out string? error)
     {
         target = default;
         error = null;
 
-        var hwnd = NativeMethods.GetForegroundWindow();
         if (hwnd == IntPtr.Zero || !NativeMethods.IsWindow(hwnd))
         {
             error = "Nenhuma janela ativa para receber o texto.";
@@ -39,8 +42,6 @@ public readonly record struct TargetWindow(IntPtr Hwnd, uint Pid, string Title)
         var windowClass = NativeMethods.WindowClass(hwnd);
         if (ShellClasses.Contains(windowClass, StringComparer.OrdinalIgnoreCase))
         {
-            // Acontece quando o F9 é apertado com o flyout da bandeja em foco: o texto iria
-            // para uma janela do próprio shell e nunca apareceria no campo desejado.
             error = "A janela em foco é a barra de tarefas / área de notificação. "
                 + "Clique na janela de destino antes de ativar o ditado.";
             return false;

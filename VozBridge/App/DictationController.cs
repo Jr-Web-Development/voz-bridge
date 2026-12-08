@@ -29,6 +29,12 @@ public sealed class DictationController : IAsyncDisposable
 
     private DateTimeOffset _ultimoSalvamentoDePalavras = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// Última janela externa válida vista em foco. Permite ativar o ditado pelo menu da bandeja
+    /// (quando o foco está na barra de tarefas) usando a janela que o usuário estava usando.
+    /// </summary>
+    private TargetWindow? _ultimoAlvo;
+
     /// <summary>Chamado quando a lista de palavras a revisar muda (o app grava no disco).</summary>
     public Action? SettingsChanged { get; set; }
 
@@ -125,8 +131,17 @@ public sealed class DictationController : IAsyncDisposable
 
         if (!TargetWindow.TryCapture(out var target, out var error))
         {
-            Notify?.Invoke(error ?? "Janela de destino inválida.");
-            return;
+            // Atalho/menu com o foco na bandeja: usa a última janela externa que estava ativa.
+            if (_ultimoAlvo is { } anterior && TargetWindow.TryValidate(anterior.Hwnd, out var validado, out _))
+            {
+                target = validado;
+                Notify?.Invoke($"Ditado na última janela ativa: {validado.Title}.");
+            }
+            else
+            {
+                Notify?.Invoke(error ?? "Janela de destino inválida.");
+                return;
+            }
         }
 
         var providerId = _settings.ProviderId;
@@ -331,6 +346,13 @@ public sealed class DictationController : IAsyncDisposable
     /// <summary>Auto-colagem quando a janela com textos pendentes volta a ficar ativa.</summary>
     public void HandleForegroundChanged(IntPtr hwnd)
     {
+        // Memoriza a última janela externa válida, mesmo sem fila pendente: é ela que o menu
+        // da bandeja vai usar quando o F9 for acionado com o foco na barra de tarefas.
+        if (TargetWindow.TryValidate(hwnd, out var valido, out _))
+        {
+            _ultimoAlvo = valido;
+        }
+
         if (hwnd == IntPtr.Zero || _queue.Count == 0)
         {
             return;
