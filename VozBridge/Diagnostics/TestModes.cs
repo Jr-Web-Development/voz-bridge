@@ -44,6 +44,7 @@ public static class TestModes
             "--capture-ui" => RunCaptureUi(args, lines),
             "--test-key" => RunTestKey(args, lines),
             "--test-exit" => RunTestExit(lines),
+            "--test-model-path" => RunTestModelPath(args, lines),
             _ => UnknownMode(mode, lines),
         };
 
@@ -672,6 +673,15 @@ public static class TestModes
     /// Prova a saída da bandeja no pior caso: com o ditado ATIVO (microfone e worker rodando).
     /// Liga o ditado, espera, pede a saída e mede quanto tempo o processo leva para encerrar.
     /// </summary>
+    /// <summary>Valida uma pasta de modelo Parakeet (usado para provar a checagem do seletor).</summary>
+    private static int RunTestModelPath(string[] args, List<string> lines)
+    {
+        var dir = ReadOption(args, "--dir") ?? ProviderPresets.DefaultParakeetModelPath();
+        var ok = SherpaLocalProvider.ValidateModel(dir, out var erro);
+        Line(lines, $"{(ok ? "PASS" : "FAIL")}: {dir} → {(ok ? "modelo Parakeet válido" : erro)}");
+        return ok ? Pass : Fail;
+    }
+
     private static int RunTestExit(List<string> lines)
     {
         System.Windows.Forms.Application.EnableVisualStyles();

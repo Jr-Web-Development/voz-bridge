@@ -791,6 +791,19 @@ public sealed class SettingsForm : Form
                 return;
             }
         }
+        else if (transport == SttTransport.SherpaLocal)
+        {
+            var modelo = string.IsNullOrWhiteSpace(config.ModelPath)
+                ? ProviderPresets.DefaultParakeetModelPath()
+                : config.ModelPath;
+            if (!SherpaLocalProvider.ValidateModel(modelo, out var erroParakeet))
+            {
+                Warn($"Pasta Parakeet inválida. {(erroParakeet ?? string.Empty)}\n\n"
+                     + "Ela precisa conter parakeet-enc.onnx, parakeet-dec.onnx, parakeet-join.onnx "
+                     + "e parakeet-tokens.txt. Use \"Baixar modelo Parakeet\" para obter o modelo.");
+                return;
+            }
+        }
         else if (transport == SttTransport.VoskLocal)
         {
             var modelPath = string.IsNullOrWhiteSpace(config.ModelPath)
