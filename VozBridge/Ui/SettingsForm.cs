@@ -984,26 +984,13 @@ public sealed class SettingsForm : Form
 
             config.ModelPath = modelPath;
         }
-        else if (transport == SttTransport.SherpaLocal)
-        {
-            var modelPath = string.IsNullOrWhiteSpace(config.ModelPath)
-                ? ProviderPresets.DefaultParakeetModelPath()
-                : config.ModelPath;
-            if (!SherpaLocalProvider.ValidateModel(modelPath, out var modelError))
-            {
-                Warn(modelError ?? "Modelo Parakeet inválido.");
-                return;
-            }
-
-            config.ModelPath = modelPath;
-        }
-
         if (ProviderPresets.RequiresKey(providerId) && !string.IsNullOrWhiteSpace(config.KeyEnv)
             && !KeyEnvRules.IsValidName(config.KeyEnv))
         {
-            Warn("No campo \"Variável da chave\" vai o NOME da variável de ambiente "
-                + "(ex.: OPENCODE_API_KEY), nunca a chave. A chave em si se define com "
-                + "setx OPENCODE_API_KEY \"...\" e não deve ser colada na tela.");
+            Warn("Este campo é o NOME da variável (ex.: OPENCODE_API_KEY), não a chave. "
+                + "Cole a chave em \"Chave de API (neste PC)\" e clique em Salvar chave — ela fica "
+                + "criptografada com DPAPI. Se preferir variável de ambiente, defina-a pelas "
+                + "Configurações do Windows (não por linha de comando, que expõe o segredo).");
             return;
         }
 
