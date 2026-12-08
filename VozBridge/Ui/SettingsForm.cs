@@ -296,6 +296,45 @@ public sealed class SettingsForm : Form
         _pendingInfo.Text = $"Correção adicionada: {escolhida} → {correta} (aba Correções).";
     }
 
+    /// <summary>
+    /// Termo válido (nome próprio, sigla): entra no vocabulário para o reconhecedor ser enviesado,
+    /// sem virar regra de correção. Só sai da lista de pendentes depois de entrar na lista de termos.
+    /// </summary>
+    private void AdicionarPendenteAoVocabulario()
+    {
+        var escolhida = TextoSelecionado();
+        if (escolhida is null)
+        {
+            _pendingInfo.Text = "Selecione uma palavra na lista.";
+            return;
+        }
+
+        if (escolhida.Length > AppSettings.MaxTermLength)
+        {
+            _pendingInfo.Text = $"Termo longo demais ({escolhida.Length} > {AppSettings.MaxTermLength} caracteres).";
+            return;
+        }
+
+        if (_termList.Items.Count >= AppSettings.MaxTerms)
+        {
+            _pendingInfo.Text = $"Limite de {AppSettings.MaxTerms} termos atingido — remova um antes.";
+            return;
+        }
+
+        if (!_termList.Items.Contains(escolhida))
+        {
+            _termList.Items.Add(escolhida);
+        }
+
+        _working.PendingWords.Remove(escolhida);
+        RefreshPendentes();
+        var localAgora = ProviderPresets.TransportOf(_working.ProviderId) == SttTransport.SherpaLocal;
+        _pendingInfo.Text = localAgora
+            ? $"\"{escolhida}\" adicionado ao vocabulário (vale para provedores em nuvem; o modelo "
+              + "local não usa vocabulário — para o local, use Correções)."
+            : $"\"{escolhida}\" adicionado ao vocabulário.";
+    }
+
     private void IgnorarPendente()
     {
         var escolhida = TextoSelecionado();
@@ -372,6 +411,8 @@ public sealed class SettingsForm : Form
         var acoes = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Bottom, WrapContents = true };
         var corrigir = new Button { Text = "Corrigir palavra…", AutoSize = true };
         corrigir.Click += (_, _) => CorrigirPendente();
+        var aoVocabulario = new Button { Text = "Adicionar ao vocabulário", AutoSize = true };
+        aoVocabulario.Click += (_, _) => AdicionarPendenteAoVocabulario();
         var ignorar = new Button { Text = "Ignorar", AutoSize = true };
         ignorar.Click += (_, _) => IgnorarPendente();
         var limpar = new Button { Text = "Limpar lista", AutoSize = true };
@@ -383,6 +424,7 @@ public sealed class SettingsForm : Form
         _pendingInfo.AutoSize = true;
         _pendingInfo.MaximumSize = new Size(700, 0);
         acoes.Controls.Add(corrigir);
+        acoes.Controls.Add(aoVocabulario);
         acoes.Controls.Add(ignorar);
         acoes.Controls.Add(limpar);
         revisar.Controls.Add(acoes);
