@@ -37,8 +37,10 @@ public sealed class HelpForm : Form
             + "e ele entra; ou use o menu → \"Colar pendente na janela ativa\"."));
         layout.Controls.Add(Bloco(
             "Melhorar o que ele erra",
-            "Configurações → Correções: \"Vebup → webhook\" corrige a palavra nos próximos ditados. "
-            + "Configurações → Vocabulário: nomes, siglas e termos que você usa."));
+            "Configurações → Vocabulário → \"Palavras para revisar\": o que o reconhecedor devolveu fora "
+            + "do dicionário aparece ali; use \"Corrigir palavra…\" para gravar a grafia certa "
+            + "(vira regra em Correções) ou \"Adicionar ao vocabulário\" para nomes e siglas. "
+            + "Em Correções você também cria regras à mão: \"Vebup → webhook\"."));
         layout.Controls.Add(Bloco(
             "Privacidade",
             "Nenhum áudio é gravado em disco. No modo local (padrão) o áudio não sai do computador. "
