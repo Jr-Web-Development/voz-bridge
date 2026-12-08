@@ -526,7 +526,7 @@ public sealed class SettingsForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             Padding = new Padding(12),
-            AutoScroll = false,
+            AutoScroll = true,   // conteúdo pode passar da altura em DPI alto: precisa rolar
         };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));

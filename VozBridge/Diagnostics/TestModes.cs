@@ -593,6 +593,25 @@ public static class TestModes
                     personalizado.Close();
                 }
 
+                // Prova de que, numa janela menor (simula DPI alto), o conteúdo rola
+                // e o rodapé/últimos campos continuam alcançáveis.
+                using (var pequena = new Ui.SettingsForm(settings, _ => (true, null)))
+                {
+                    pequena.ClientSize = new Size(900, 520);
+                    pequena.Show();
+                    System.Windows.Forms.Application.DoEvents();
+                    var tabsPeq = FindTabControl(pequena);
+                    if (tabsPeq is not null)
+                    {
+                        tabsPeq.SelectedIndex = 0;
+                        System.Windows.Forms.Application.DoEvents();
+                        SaveBitmap(tabsPeq.TabPages[0], Path.Combine(outDir, "configuracoes-1-geral-janela-menor.png"));
+                        Line(lines, "  configuracoes-1-geral-janela-menor.png");
+                    }
+
+                    pequena.Close();
+                }
+
                 var janela = $"configuracoes-janela.png";
                 SaveBitmap(form, Path.Combine(outDir, janela));
                 Line(lines, $"  {janela}");
