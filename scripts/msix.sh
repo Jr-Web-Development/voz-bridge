@@ -102,7 +102,8 @@ if ($LASTEXITCODE -ne 0) { throw "unpack retornou $LASTEXITCODE" }
 $id = (Select-String -Path (Join-Path $chk "AppxManifest.xml") -Pattern "<Identity").Line.Trim()
 if ($id -notmatch "JoseAparecidoRamosJunior\.VozBridge") { throw "identidade inesperada: $id" }
 if ($id -notmatch "CN=BE0A87AC-65AD-4265-9C1A-128EE74536A7") { throw "publisher inesperado: $id" }
-if ($ExpectedVersion -and ($id -notmatch ("Version=\"" + [regex]::Escape($ExpectedVersion) + "\""))) {
+$esperado = 'Version="' + $ExpectedVersion + '"'
+if ($ExpectedVersion -and -not $id.Contains($esperado)) {
   throw "versao do pacote nao confere com o csproj: esperado $ExpectedVersion em $id"
 }
 Write-Output ("identidade ok: " + $id)
