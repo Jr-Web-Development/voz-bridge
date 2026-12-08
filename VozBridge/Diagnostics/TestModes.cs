@@ -557,6 +557,24 @@ public static class TestModes
                     Line(lines, $"  {nome}");
                 }
 
+                // Prova do comportamento em provedor de nuvem: nome fixo, somente leitura.
+                using (var nuvem = new Ui.SettingsForm(CloudDemoProfile(), _ => (true, null)))
+                {
+                    nuvem.ClientSize = new Size(largura, altura);
+                    nuvem.Show();
+                    System.Windows.Forms.Application.DoEvents();
+                    var tabsNuvem = FindTabControl(nuvem);
+                    if (tabsNuvem is not null && tabsNuvem.TabPages.Count > 1)
+                    {
+                        tabsNuvem.SelectedIndex = 1;
+                        System.Windows.Forms.Application.DoEvents();
+                        SaveBitmap(tabsNuvem.TabPages[1], Path.Combine(outDir, "configuracoes-2b-provedor-nuvem.png"));
+                        Line(lines, "  configuracoes-2b-provedor-nuvem.png");
+                    }
+
+                    nuvem.Close();
+                }
+
                 var janela = $"configuracoes-janela.png";
                 SaveBitmap(form, Path.Combine(outDir, janela));
                 Line(lines, $"  {janela}");
@@ -591,6 +609,14 @@ public static class TestModes
             Line(lines, $"FAIL: {ex.Message}");
             return Fail;
         }
+    }
+
+    /// <summary>Perfil demo de provedor em nuvem (mostra o nome fixo da chave, somente leitura).</summary>
+    private static AppSettings CloudDemoProfile()
+    {
+        var settings = DemoProfile();
+        settings.ProviderId = "openrouter";
+        return settings;
     }
 
     /// <summary>Configuração fictícia e neutra, só para as capturas da Store.</summary>

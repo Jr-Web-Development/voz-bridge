@@ -480,7 +480,7 @@ public sealed class SettingsForm : Form
         // Nome fixo por provedor: evita chave salva sob nome órfão quando o usuário renomeia.
         _keyEnv.ReadOnly = item.Preset.Id != "custom";
         _keyEnvHint.Text = local
-            ? "Modelo local não usa chave de API."
+            ? ""   // a dica "Modelo local não usa chave" já aparece no campo da chave
             : item.Preset.Id == "custom"
                 ? "Personalizado: você escolhe o nome; a chave fica salva sob ele (DPAPI)."
                 : "Nome fixo do provedor; a chave fica salva sob ele (DPAPI). "
