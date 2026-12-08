@@ -576,6 +576,23 @@ public static class TestModes
                     nuvem.Close();
                 }
 
+                using (var personalizado = new Ui.SettingsForm(CustomDemoProfile(), _ => (true, null)))
+                {
+                    personalizado.ClientSize = new Size(largura, altura);
+                    personalizado.Show();
+                    System.Windows.Forms.Application.DoEvents();
+                    var tabsP = FindTabControl(personalizado);
+                    if (tabsP is not null && tabsP.TabPages.Count > 1)
+                    {
+                        tabsP.SelectedIndex = 1;
+                        System.Windows.Forms.Application.DoEvents();
+                        SaveBitmap(tabsP.TabPages[1], Path.Combine(outDir, "configuracoes-2c-provedor-personalizado.png"));
+                        Line(lines, "  configuracoes-2c-provedor-personalizado.png");
+                    }
+
+                    personalizado.Close();
+                }
+
                 var janela = $"configuracoes-janela.png";
                 SaveBitmap(form, Path.Combine(outDir, janela));
                 Line(lines, $"  {janela}");
@@ -610,6 +627,14 @@ public static class TestModes
             Line(lines, $"FAIL: {ex.Message}");
             return Fail;
         }
+    }
+
+    /// <summary>Perfil demo do preset Personalizado (nome da chave editável).</summary>
+    private static AppSettings CustomDemoProfile()
+    {
+        var settings = DemoProfile();
+        settings.ProviderId = "custom";
+        return settings;
     }
 
     /// <summary>Perfil demo de provedor em nuvem (mostra o nome fixo da chave, somente leitura).</summary>

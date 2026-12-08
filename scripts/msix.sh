@@ -80,9 +80,13 @@ WINSTAGE_W="$(wslpath -w "$WINSTAGE")"
 TEMPDIR_W="$(wslpath -w "$WINHOME/AppData/Local/Temp")"
 # hash do binário recém-publicado: garante que o pacote carrega o CÓDIGO DESTE COMMIT
 EXPECTED_DLL="$(sha256sum "$ROOT/dist-msix/VozBridge.dll" | cut -d' ' -f1)"
+# versão esperada vem do csproj (<Version>1.0.2</Version> -> 1.0.2.0), para o pacote não sair velho
+EXPECTED_VERSION="$(grep -oP '(?<=<Version>)[^<]+' "$ROOT/VozBridge/VozBridge.csproj" | head -1)"
+[ -n "$EXPECTED_VERSION" ] && [[ "$EXPECTED_VERSION" != *.*.*.* ]] && EXPECTED_VERSION="${EXPECTED_VERSION}.0"
+echo "   versão esperada: ${EXPECTED_VERSION:-<desconhecida>}"
 
 cat > "$WINTOOLS/pack.ps1" <<'PSEOF'
-param([string]$Tools, [string]$Stage, [string]$TempDir, [string]$RunId, [string]$ExpectedDll)
+param([string]$Tools, [string]$Stage, [string]$TempDir, [string]$RunId, [string]$ExpectedDll, [string]$ExpectedVersion)
 $ErrorActionPreference = "Stop"
 $exe = Join-Path $Tools "makeappx.exe"
 $out = Join-Path $TempDir "VozBridge-$RunId.msix"
@@ -98,6 +102,9 @@ if ($LASTEXITCODE -ne 0) { throw "unpack retornou $LASTEXITCODE" }
 $id = (Select-String -Path (Join-Path $chk "AppxManifest.xml") -Pattern "<Identity").Line.Trim()
 if ($id -notmatch "JoseAparecidoRamosJunior\.VozBridge") { throw "identidade inesperada: $id" }
 if ($id -notmatch "CN=BE0A87AC-65AD-4265-9C1A-128EE74536A7") { throw "publisher inesperado: $id" }
+if ($ExpectedVersion -and ($id -notmatch ("Version=\"" + [regex]::Escape($ExpectedVersion) + "\""))) {
+  throw "versao do pacote nao confere com o csproj: esperado $ExpectedVersion em $id"
+}
 Write-Output ("identidade ok: " + $id)
 $dll = Join-Path $chk "VozBridge.dll"
 $got = (Get-FileHash $dll -Algorithm SHA256).Hash
@@ -107,6 +114,6 @@ Write-Output ("arquivos: " + @(Get-ChildItem $chk -Recurse -File).Count)
 PSEOF
 
 "$PS" -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$WINTOOLS/pack.ps1")" \
-  -Tools "$WINTOOLS_W" -Stage "$WINSTAGE_W" -TempDir "$TEMPDIR_W" -RunId "$RUNID" -ExpectedDll "$EXPECTED_DLL" 2>&1 | tr -d '\r' | sed 's/^/   /'
+  -Tools "$WINTOOLS_W" -Stage "$WINSTAGE_W" -TempDir "$TEMPDIR_W" -RunId "$RUNID" -ExpectedDll "$EXPECTED_DLL" -ExpectedVersion "$EXPECTED_VERSION" 2>&1 | tr -d '\r' | sed 's/^/   /'
 cp "$WINHOME/AppData/Local/Temp/VozBridge-$RUNID.msix" "$ROOT/dist-msix/VozBridge.msix"
 echo "   pacote: dist-msix/VozBridge.msix ($(du -h "$ROOT/dist-msix/VozBridge.msix" | cut -f1))"
