@@ -255,13 +255,21 @@ public sealed class TrayApplicationContext : ApplicationContext
         UpdateTray();
     }
 
-    private void OpenSettings()
+    private async void OpenSettings()
     {
-        var wasDictating = _controller.IsDictating;
-        if (wasDictating)
+        // Pausa o ditado em vez de bloquear a janela: antes o usuário precisava apertar F9 para
+        // conseguir configurar qualquer coisa.
+        if (_controller.IsDictating)
         {
-            ShowBalloon("Pare o ditado antes de alterar as configurações.");
-            return;
+            try
+            {
+                await _controller.StopAsync();
+                ShowBalloon("Ditado pausado para abrir as configurações.");
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Error("Falha ao pausar o ditado ao abrir Configurações", ex);
+            }
         }
 
         // Relê do disco antes de abrir: edições externas (ou estado em memória antigo) não podem

@@ -49,7 +49,10 @@ public sealed class HelpForm : Form
             "Versão e créditos",
             $"VozBridge {Versao()} — reconhecimento por NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0) "
             + "via sherpa-onnx. Código: github.com/Jr-Web-Development/voz-bridge"));
-        layout.Controls.Add(Link("Política de privacidade", "https://jr-web-development.github.io/voz-bridge/politica-de-privacidade.html"));
+        layout.Controls.Add(Link("Manual completo (passo a passo e cada campo)",
+            "https://jr-web-development.github.io/voz-bridge/manual.html"));
+        layout.Controls.Add(Link("Política de privacidade",
+            "https://jr-web-development.github.io/voz-bridge/politica-de-privacidade.html"));
         layout.Controls.Add(Link("Repositório e suporte", "https://github.com/Jr-Web-Development/voz-bridge/issues"));
 
         var botoes = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft };
