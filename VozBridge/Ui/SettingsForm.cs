@@ -28,6 +28,7 @@ public sealed class SettingsForm : Form
     private readonly Button _listModels = new() { Text = "Listar…", AutoSize = true };
     private readonly Label _modelStatus = new();
     private readonly TextBox _keyEnv = new();
+    private readonly Label _keyEnvHint = new();
     private readonly TextBox _language = new();
     private readonly CheckBox _sendPrompt = new();
     private readonly TextBox _voskPath = new();
@@ -202,7 +203,13 @@ public sealed class SettingsForm : Form
         AddRow(table, "", _modelStatus);
 
         _keyEnv.Width = 380;
-        AddRow(table, "Variável da chave", _keyEnv);
+        AddRow(table, "Chave salva como", _keyEnv);
+
+        _keyEnvHint.AutoSize = true;
+        _keyEnvHint.MaximumSize = new Size(560, 0);
+        _keyEnvHint.ForeColor = SystemColors.GrayText;
+        _keyEnvHint.Text = "Nome fixo do provedor; a chave fica salva sob ele.";
+        AddRow(table, "", _keyEnvHint);
 
         // Usuário comum não cria variável de ambiente: digita a chave aqui e ela fica
         // criptografada (DPAPI) para a conta do Windows dele.
@@ -470,6 +477,15 @@ public sealed class SettingsForm : Form
         _baseUrl.Enabled = !local;
         _model.Enabled = !local;
         _keyEnv.Enabled = !local;
+        // Nome fixo por provedor: evita chave salva sob nome órfão quando o usuário renomeia.
+        _keyEnv.ReadOnly = item.Preset.Id != "custom";
+        _keyEnvHint.Text = local
+            ? "Modelo local não usa chave de API."
+            : item.Preset.Id == "custom"
+                ? "Personalizado: você escolhe o nome; a chave fica salva sob ele (DPAPI)."
+                : "Nome fixo do provedor; a chave fica salva sob ele (DPAPI). "
+                  + "Não é preciso criar variável de ambiente.";
+        _keyEnv.BackColor = _keyEnv.ReadOnly ? SystemColors.Control : SystemColors.Window;
         _language.Enabled = !local;
         _sendPrompt.Enabled = !local;
         _apiKey.Enabled = !local;
