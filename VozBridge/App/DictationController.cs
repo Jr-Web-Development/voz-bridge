@@ -88,23 +88,10 @@ public sealed class DictationController : IAsyncDisposable
             proc.Refresh();
             before = proc.WorkingSet64 / 1048576.0;
 
-            // Só descarrega com o lock de decode livre: soltar as caches nativas durante um
-            // decode em andamento seria use-after-free.
-            if (!System.Threading.Monitor.TryEnter(SherpaRecognizerCache.DecodeLock, 0))
-            {
-                Diagnostics.Log.Info("Liberação do modelo ignorada: decode em andamento.");
-                return (before, before);
-            }
-
-            try
-            {
-                SherpaRecognizerCache.Unload();
-                VoskModelCache.Unload();
-            }
-            finally
-            {
-                System.Threading.Monitor.Exit(SherpaRecognizerCache.DecodeLock);
-            }
+            // Chamado apenas com o ditado parado (menu checa IsDictating); o lock de decode
+            // cobre só o sherpa, então não serve de garantia para o Vosk.
+            SherpaRecognizerCache.Unload();
+            VoskModelCache.Unload();
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
