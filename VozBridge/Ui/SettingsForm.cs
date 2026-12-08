@@ -16,6 +16,7 @@ public sealed class SettingsForm : Form
     private readonly NumericUpDown _threshold = new();
     private readonly TextBox _apiKey = new() { UseSystemPasswordChar = true, Width = 260 };
     private readonly Button _saveKey = new() { Text = "Salvar chave", AutoSize = true };
+    private readonly Button _browseModel = new() { Text = "Procurar…", AutoSize = true };
     private readonly Button _removeKey = new() { Text = "Remover", AutoSize = true };
     private readonly Label _keyStatus = new() { AutoSize = true, ForeColor = SystemColors.GrayText };
     private readonly CheckBox _useVad = new() { Text = "Silero VAD (recomendado)", AutoSize = true };
@@ -230,7 +231,9 @@ public sealed class SettingsForm : Form
         _voskDownload.Text = "Baixar modelo Vosk pt-BR (32 MB)";
         _voskDownload.AutoSize = true;
         _voskDownload.Click += OnDownloadModel;
+        _browseModel.Click += (_, _) => EscolherPastaDoModelo();
         voskRow.Controls.Add(_voskPath);
+        voskRow.Controls.Add(_browseModel);
         voskRow.Controls.Add(_voskDownload);
         AddRow(table, "Modelo local", voskRow);
 
@@ -452,6 +455,7 @@ public sealed class SettingsForm : Form
             ? (isSherpa ? ProviderPresets.DefaultParakeetModelPath() : ProviderPresets.DefaultVoskModelPath())
             : config.ModelPath;
         _voskPath.Enabled = local;
+        _browseModel.Enabled = local;
         _voskDownload.Enabled = local;
         _voskDownload.Text = isSherpa
             ? "Baixar modelo Parakeet (640 MB)"
@@ -459,7 +463,9 @@ public sealed class SettingsForm : Form
         _voskStatus.Text = isVosk
             ? "O modelo é baixado uma vez e usado offline."
             : isSherpa
-                ? "Parakeet local: pasta com encoder/decoder/joiner/tokens (640 MB, ONNX int8)."
+                ? "Somente modelos Parakeet (pasta com encoder/decoder/joiner/tokens, ONNX int8). "
+                  + "Para usar o nosso, clique em \"Baixar modelo Parakeet (640 MB)\"; ou aponte "
+                  + "para uma pasta Parakeet que você já tenha."
                 : "";
         _baseUrl.Enabled = !local;
         _model.Enabled = !local;
@@ -842,6 +848,26 @@ public sealed class SettingsForm : Form
 
         DialogResult = DialogResult.OK;
         Close();
+    }
+
+    private void EscolherPastaDoModelo()
+    {
+        var atual = _voskPath.Text.Trim();
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Selecione a pasta de um modelo Parakeet "
+                        + "(parakeet-enc.onnx, parakeet-dec.onnx, parakeet-join.onnx, parakeet-tokens.txt)",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false,
+            SelectedPath = Directory.Exists(atual)
+                ? atual
+                : Directory.Exists(AppPaths.ModelsDir) ? AppPaths.ModelsDir : "",
+        };
+
+        if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        {
+            _voskPath.Text = dialog.SelectedPath;
+        }
     }
 
     private void SaveApiKey()
