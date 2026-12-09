@@ -365,19 +365,29 @@ public sealed class DictationController : IAsyncDisposable
         {
             _ultimoAlvo = valido;
 
-            // Escuta só com janela válida em foco: se estava pausada por foco inválido, volta.
-            if (IsDictating && _micPausadoPorFoco)
+            // Ditando: o alvo acompanha a janela em foco. Se você muda para outra janela de texto,
+            // a próxima fala já vai para ela (antes o texto voltava para a janela original).
+            if (IsDictating)
             {
+                var mudou = _target?.Hwnd != valido.Hwnd;
                 _target = valido;
-                try
+                if (mudou)
                 {
-                    _mic.Start();
-                    _micPausadoPorFoco = false;
-                    Diagnostics.Log.Info($"Escuta retomada (foco em '{valido.Title}').");
+                    Diagnostics.Log.Info($"Alvo atualizado para '{valido.Title}'.");
                 }
-                catch (Exception ex)
+
+                if (_micPausadoPorFoco)
                 {
-                    Diagnostics.Log.Error("Falha ao retomar o microfone", ex);
+                    try
+                    {
+                        _mic.Start();
+                        _micPausadoPorFoco = false;
+                        Diagnostics.Log.Info($"Escuta retomada (foco em '{valido.Title}').");
+                    }
+                    catch (Exception ex)
+                    {
+                        Diagnostics.Log.Error("Falha ao retomar o microfone", ex);
+                    }
                 }
             }
         }
