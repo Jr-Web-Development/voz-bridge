@@ -24,6 +24,12 @@ public interface ISttProvider : IAsyncDisposable
     /// <summary>Faz flush e encerra a sessão.</summary>
     Task StopAsync(CancellationToken ct);
 
+    /// <summary>Começou uma frase (fala detectada). Usado para fixar a janela de destino.</summary>
+    event Action? UtteranceStarted;
+
+    /// <summary>A frase foi fechada e enviada para decodificação.</summary>
+    event Action? UtteranceEnded;
+
     /// <summary>Somente resultados finais.</summary>
     event Action<string>? FinalText;
 

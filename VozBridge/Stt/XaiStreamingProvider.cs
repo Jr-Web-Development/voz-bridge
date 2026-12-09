@@ -51,6 +51,10 @@ public sealed class XaiStreamingProvider : ISttProvider
 
     public string Id => "xai";
 
+    public event Action? UtteranceStarted;
+
+    public event Action? UtteranceEnded;
+
     public event Action<string>? FinalText;
 
     public event Action<SttError>? Error;

@@ -41,6 +41,7 @@ public sealed class SherpaLocalProvider : ISttProvider
     private readonly List<float> _vadRecent = new();
     private long _vadFedTotal;
     private VoiceActivityDetector? _vad;
+    private bool _vadFalando;
 
     private readonly Channel<(float[] Samples, DateTimeOffset SpeechEndedAt, int AudioMs)> _utterances =
         Channel.CreateBounded<(float[], DateTimeOffset, int)>(
@@ -79,6 +80,10 @@ public sealed class SherpaLocalProvider : ISttProvider
     public static string SileroVadPath => Path.Combine(AppPaths.ModelsDir, "silero-vad", "silero_vad.onnx");
 
     public string Id => "parakeet";
+
+    public event Action? UtteranceStarted;
+
+    public event Action? UtteranceEnded;
 
     public event Action<string>? FinalText;
 
@@ -296,6 +301,7 @@ public sealed class SherpaLocalProvider : ISttProvider
             _preroll.Clear();
             _prerollMs = 0;
             _inUtterance = true;
+            UtteranceStarted?.Invoke();
             _speechMs = 0;
             _silenceMs = 0;
         }
@@ -326,7 +332,13 @@ public sealed class SherpaLocalProvider : ISttProvider
     private void EnqueueUtterance(float[] samples, DateTimeOffset speechEndedAt)
     {
         var audioMs = samples.Length * 1000 / MicrophoneCapture.SampleRate;
-        if (!_utterances.Writer.TryWrite((samples, speechEndedAt, audioMs)))
+        if (_utterances.Writer.TryWrite((samples, speechEndedAt, audioMs)))
+        {
+            // Só anuncia o fim quando a frase realmente entrou na fila: o pareamento de alvo
+            // (uma janela por frase) depende de 1 Started -> 1 Ended -> 1 FinalText.
+            UtteranceEnded?.Invoke();
+        }
+        else
         {
             Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
         }
@@ -354,7 +366,14 @@ public sealed class SherpaLocalProvider : ISttProvider
             _vad!.AcceptWaveform(window);
         }
 
-        if (_vad!.IsSpeechDetected())
+        var falando = _vad!.IsSpeechDetected();
+        if (falando && !_vadFalando)
+        {
+            UtteranceStarted?.Invoke();
+        }
+
+        _vadFalando = falando;
+        if (falando)
         {
             _lastVoicedAt = DateTimeOffset.Now;
         }

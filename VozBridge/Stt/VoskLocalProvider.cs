@@ -33,6 +33,10 @@ public sealed class VoskLocalProvider : ISttProvider
 
     public string Id => "vosk";
 
+    public event Action? UtteranceStarted;
+
+    public event Action? UtteranceEnded;
+
     public event Action<string>? FinalText;
 
     public event Action<SttError>? Error;

@@ -24,11 +24,12 @@ public sealed class DictationController : IAsyncDisposable
     /// <summary>Microfone pausado porque o foco está numa janela inválida (shell/desktop/nós).</summary>
     private bool _micPausadoPorFoco;
 
-    /// <summary>Último instante com fala detectada — usado para decidir se há frase aberta.</summary>
-    private DateTimeOffset _ultimaFalaEm = DateTimeOffset.MinValue;
+    /// <summary>Alvo capturado no início da frase corrente, publicado quando a frase é enfileirada.</summary>
+    private TargetWindow? _alvoIniciadoFrase;
 
-    /// <summary>Alvo que só passa a valer depois que a frase em andamento terminar.</summary>
-    private TargetWindow? _alvoPendente;
+    /// <summary>Alvos das frases já enfileiradas (FIFO) — cada FinalText consome o seu.</summary>
+    private readonly Queue<TargetWindow> _alvosDasFrases = new();
+    private readonly object _alvosLock = new();
     private CancellationTokenSource? _sessionCts;
     private DictationState _state = DictationState.Disabled;
     private string _lastInserted = "";
@@ -190,6 +191,8 @@ public sealed class DictationController : IAsyncDisposable
 
         var provider = CreateProvider();
         _provider = provider;
+        provider.UtteranceStarted += OnUtteranceStarted;
+        provider.UtteranceEnded += OnUtteranceEnded;
         provider.FinalText += OnFinalText;
         provider.Error += OnProviderError;
 
@@ -247,6 +250,11 @@ public sealed class DictationController : IAsyncDisposable
         {
             _mic.Stop();
         _micPausadoPorFoco = false;
+        lock (_alvosLock)
+        {
+            _alvosDasFrases.Clear();
+            _alvoIniciadoFrase = null;
+        }
 
             // Encerramento normal: o flush depende do token da sessão ainda ativo.
             // O cancelamento imediato é exclusivo da parada de emergência.
@@ -375,20 +383,10 @@ public sealed class DictationController : IAsyncDisposable
             // a próxima fala já vai para ela (antes o texto voltava para a janela original).
             if (IsDictating)
             {
-                var mudou = _target?.Hwnd != valido.Hwnd;
-                var emSilencio = DateTimeOffset.Now - _ultimaFalaEm > TimeSpan.FromMilliseconds(800);
-                if (mudou && emSilencio)
+                if (_target?.Hwnd != valido.Hwnd)
                 {
                     _target = valido;
-                    _alvoPendente = null;
                     Diagnostics.Log.Info($"Alvo atualizado para '{valido.Title}'.");
-                }
-                else if (mudou)
-                {
-                    // Frase em andamento: o texto dela continua indo para a janela onde começou;
-                    // o novo alvo vale a partir da próxima frase.
-                    _alvoPendente = valido;
-                    Diagnostics.Log.Info($"Alvo trocado para '{valido.Title}' (vale na próxima frase).");
                 }
 
                 if (_micPausadoPorFoco)
@@ -488,6 +486,44 @@ public sealed class DictationController : IAsyncDisposable
         _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
     }
 
+    /// <summary>
+    /// Chamado quando uma frase começa: fixa a janela de destino dela. Trocar de janela no meio da
+    /// fala passa a valer só para a próxima frase.
+    /// </summary>
+    private void OnUtteranceStarted()
+    {
+        _alvoIniciadoFrase = _target ?? _ultimoAlvo;
+    }
+
+    /// <summary>A frase foi fechada e enfileirada: o alvo dela entra na fila de pareamento.</summary>
+    private void OnUtteranceEnded()
+    {
+        var alvo = _alvoIniciadoFrase;
+        _alvoIniciadoFrase = null;
+        if (alvo is null)
+        {
+            return;
+        }
+
+        lock (_alvosLock)
+        {
+            if (_alvosDasFrases.Count >= 8)
+            {
+                _alvosDasFrases.Dequeue(); // descarta o mais antigo em vez de crescer sem limite
+            }
+
+            _alvosDasFrases.Enqueue(alvo.Value);
+        }
+    }
+
+    private TargetWindow? ProximoAlvoDeFrase()
+    {
+        lock (_alvosLock)
+        {
+            return _alvosDasFrases.Count > 0 ? _alvosDasFrases.Dequeue() : null;
+        }
+    }
+
     private void OnFinalText(string text)
     {
         var recebidoEm = DateTimeOffset.Now;
@@ -545,7 +581,7 @@ public sealed class DictationController : IAsyncDisposable
             SetState(DictationState.Active);
         }
 
-        var target = _target;
+        var target = ProximoAlvoDeFrase() ?? _target;
         if (target is null)
         {
             return;
@@ -705,6 +741,8 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
+        provider.UtteranceStarted -= OnUtteranceStarted;
+        provider.UtteranceEnded -= OnUtteranceEnded;
         provider.FinalText -= OnFinalText;
         provider.Error -= OnProviderError;
         try

@@ -64,6 +64,10 @@ public sealed class OpenAiBatchProvider : ISttProvider
 
     public string Id => _providerId;
 
+    public event Action? UtteranceStarted;
+
+    public event Action? UtteranceEnded;
+
     public event Action<string>? FinalText;
 
     public event Action<SttError>? Error;
@@ -137,6 +141,7 @@ public sealed class OpenAiBatchProvider : ISttProvider
             _preroll.Clear();
             _prerollMs = 0;
             _inUtterance = true;
+            UtteranceStarted?.Invoke();
             _speechMs = 0;
             _silenceMs = 0;
         }
@@ -181,7 +186,9 @@ public sealed class OpenAiBatchProvider : ISttProvider
         }
     }
 
-    private void FlushUtterance()
+    private void FlushUtterance() => FlushUtteranceCore();
+
+    private void FlushUtteranceCore()
     {
         if (_utterance.Count > 0 && _speechMs >= MinSpeechMs)
         {
