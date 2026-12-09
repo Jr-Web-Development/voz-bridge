@@ -92,14 +92,14 @@ public sealed class DictationController : IAsyncDisposable
 
         // Trocou para um provedor de nuvem? Libera o modelo local que ficaria ocupando ~1 GB.
         var transport = ProviderPresets.TransportOf(settings.ProviderId);
-        if (transport is not (SttTransport.VoskLocal or SttTransport.SherpaLocal))
+        if (transport != SttTransport.SherpaLocal)
         {
             ReleaseLocalModels(automatic: true);
         }
     }
 
     /// <summary>
-    /// Solta os modelos locais (Parakeet ~1 GB / Vosk) da memória. Chamado ao trocar para nuvem,
+    /// Solta o modelo local (Parakeet, ~1 GB) da memória. Chamado ao trocar para nuvem,
     /// pelo menu "Liberar modelo da memória" e ao sair. O próximo F9 local recarrega.
     /// </summary>
     public static (double Before, double After) ReleaseLocalModels(bool automatic = false)
@@ -112,10 +112,8 @@ public sealed class DictationController : IAsyncDisposable
             proc.Refresh();
             before = proc.WorkingSet64 / 1048576.0;
 
-            // Chamado apenas com o ditado parado (menu checa IsDictating); o lock de decode
-            // cobre só o sherpa, então não serve de garantia para o Vosk.
+            // Chamado apenas com o ditado parado (menu checa IsDictating).
             SherpaRecognizerCache.Unload();
-            VoskModelCache.Unload();
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -458,7 +456,6 @@ public sealed class DictationController : IAsyncDisposable
         var config = _settings.ProviderOrDefault(_settings.ProviderId);
         return ProviderPresets.TransportOf(_settings.ProviderId) switch
         {
-            SttTransport.VoskLocal => new VoskLocalProvider(config),
             SttTransport.SherpaLocal => new SherpaLocalProvider(
                 config,
                 _settings.EndpointingMs,
@@ -471,7 +468,7 @@ public sealed class DictationController : IAsyncDisposable
                 _settings.Terms,
                 _settings.EndpointingMs,
                 _settings.SpeechThreshold),
-            _ => new XaiStreamingProvider(config, _settings.Terms, _settings.EndpointingMs),
+            _ => throw new InvalidOperationException("transporte não suportado"),
         };
     }
 

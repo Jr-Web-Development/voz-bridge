@@ -46,9 +46,9 @@ O script gera:
 | `dist/` | self-contained **em pasta** (`VozBridge.exe` + DLLs, `libvosk.dll` incluída) | forma principal |
 | `dist-single/` | self-contained **arquivo único** (`VozBridge.exe` ~104 MB) | distribuição em um só arquivo; **não** contorna Smart App Control (ver limitações de verificação) |
 
-Cross-build: o projeto usa `net10.0-windows` + `EnableWindowsTargeting` e um target MSBuild copia
-as nativas `win-x64` do Vosk quando o build roda no Linux; `scripts/build.sh` remove as nativas
-Linux (`*.so`) do resultado.
+Cross-build: o projeto usa `net10.0-windows` + `EnableWindowsTargeting` e targets MSBuild copiam as
+nativas `win-x64` do sherpa-onnx/ONNX Runtime quando o build roda no Linux; `scripts/build.sh` remove
+as nativas Linux (`*.so`) do resultado.
 
 ## Executar no Windows
 
@@ -258,16 +258,15 @@ resultados. Código do provider removido; `net10.0-windows` restaurado.
 
 ### O app aprende o meu jeito de falar?
 
-**Não aprende acusticamente.** Nenhum modelo é treinado ou ajustado: o Vosk local é estático (não
-existe adaptação online exposta na API) e os provedores de nuvem também não guardam seu áudio para
-treino. O que existe — e funciona — são dois mecanismos explícitos:
+**Não aprende acusticamente.** Nenhum modelo é treinado ou ajustado: o Parakeet local é estático (não
+existe adaptação online) e os provedores de nuvem também não guardam seu áudio para treino. O que
+existe — e funciona — são dois mecanismos explícitos:
 
 | Mecanismo | Vale para | Efeito |
 |---|---|---|
 | **Correções** (`De` → `Para`) | todos os provedores | reescreve erros recorrentes após a transcrição, palavra inteira, case-insensitive |
-| **Vocabulário** | xAI (`keyterm`) e batch (`prompt`) | enviesa o reconhecimento para nomes/jargão ANTES da transcrição |
-| Vocabulário no **Vosk local** | — | **não tem efeito**: o modelo offline ignora termos; use Correções |
-| Vocabulário no **Parakeet** | — | exposto no binding, mas **sem efeito medido** neste modelo (ver acima) |
+| **Vocabulário** | provedores batch (`prompt`) | envia os termos como dica ANTES da transcrição |
+| Vocabulário no **Parakeet local** | — | **não muda o reconhecimento**; só evita que o termo volte à lista de revisão |
 
 Exemplo real (erros medidos nos testes com o Parakeet, já cadastrados nesta instalação):
 `Voz Bride/Vós-Bride/vozbride → VozBridge`, `Erd/Erdra → Herdr`, `Azibudit/Yazibudit → EasyBudget`,
@@ -300,10 +299,9 @@ Start-Process -FilePath $exe -ArgumentList '--help'            -NoNewWindow -Wai
 Saídas esperadas:
 
 - `--test-connection`: mostra `provider`, `transport`, `endpoint`, `model` e
-  `keyEnv=NOME=SET|UNSET` (nunca o valor). xAI com chave conecta, espera `transcript.created`,
-  envia 1 s de silêncio em frames de 100 ms, `finalize`, `audio.done` → `PASS`. Batch envia um WAV
-  de 1 s de silêncio em memória → `PASS` em 2xx. Vosk carrega o modelo e processa 0,5 s de
-  silêncio → `PASS`. Sem chave: `API alcançável, credencial ausente` + exit `2`.
+  `keyEnv=NOME=SET|UNSET` (nunca o valor). Batch envia um WAV de 1 s de silêncio em memória →
+  `PASS` em 2xx. Parakeet carrega o modelo e processa 0,5 s de silêncio → `PASS`. Sem chave:
+  `API alcançável, credencial ausente` + exit `2`.
 - `--test-mic`: 3 s de captura, RMS/pico a cada 500 ms; `PASS` se o dispositivo abriu e chegaram
   frames; aviso `silêncio — fale algo` quando o pico < 100.
 - `--test-paste`: espera 5 s (`Foque a janela de destino`), grava
@@ -362,7 +360,7 @@ Marca-da-Web não muda nada (o arquivo só tem o stream `:$DATA`). Consequência
 | `--test-connection --provider opencode` | **SKIP** (exit 2): HTTP 401 sem chave |
 | `--test-connection --provider openrouter` | formato multipart corrigido e revalidado; resposta final 403 por limite da própria chave (`$0.00 de $0.00`) |
 | `--test-connection --provider nvidia` | HTTP 403 “Authorization failed” (o mesmo com `curl`; credencial/endpoint, não o app) |
-| `--test-mic`, `--test-paste`, Vosk, smoke da bandeja/F9/Herdr | **bloqueado**: exigem executar o binário no Windows |
+| `--test-mic`, `--test-paste`, smoke da bandeja/F9/Herdr | **bloqueado**: exigem executar o binário no Windows |
 | Fallback WASAPI do microfone | **só compilação**: caminho usado quando o MME não enumera; não executado aqui |
 
 Para validar os itens bloqueados sem comprar certificado, use o **Windows Sandbox** (imagem limpa,
@@ -405,8 +403,8 @@ Windows/WSL-only (WinForms + P/Invoke), licenciado em MIT.
 
 ## Privacidade
 
-- Áudio existe apenas em memória e é enviado ao provedor configurado (ou processado localmente no
-  Vosk). Nenhum áudio é gravado, versionado ou enviado a outro destino.
+- Áudio existe apenas em memória e é enviado ao provedor configurado (ou processado localmente pelo
+  Parakeet). Nenhum áudio é gravado, versionado ou enviado a outro destino.
 - A fila de textos pendentes é apenas em memória; ao sair, o app pergunta antes de descartar.
 - Nenhuma chave é gravada em disco ou em log; `keyEnv` aparece apenas como `SET`/`UNSET`.
 - Nenhum Enter é enviado e nenhum comando é executado — só clipboard + `Ctrl+V`.
@@ -422,7 +420,7 @@ VozBridge/
   Config/                     settings.json, presets, normalização de texto
   Input/                      P/Invoke, atalhos globais, watcher de foreground
   Insertion/                  clipboard + Ctrl+V, fila de pendentes
-  Stt/                        xAI streaming, batch OpenAI-compatível, Vosk local, WAV em memória
+  Stt/                        Parakeet local (sherpa-onnx), batch OpenAI-compatível, WAV em memória
   Ui/                         ícone de status, formulário de configurações
 scripts/build.sh              publica dist/ (pasta) e dist-single/ (arquivo único)
 scripts/sandbox/prepare.sh    prepara teste em Windows Sandbox (sem SAC, mic + clipboard)

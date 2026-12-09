@@ -109,6 +109,11 @@ public sealed class AppSettings
         SpeechThreshold = Math.Clamp(SpeechThreshold, MinSpeechThreshold, MaxSpeechThreshold);
         VadThreshold = Math.Clamp(VadThreshold, MinVadThreshold, MaxVadThreshold);
         ProviderId = string.IsNullOrWhiteSpace(ProviderId) ? "parakeet" : ProviderId.Trim();
+        if (ProviderPresets.Get(ProviderId) is null)
+        {
+            // Presets removidos (xai streaming / Vosk) migram para o padrão local.
+            ProviderId = "parakeet";
+        }
 
         Terms = TextNormalizer.NormalizeTerms(Terms).Terms;
 
@@ -125,6 +130,11 @@ public sealed class AppSettings
             .ToDictionary(kv => kv.Key.Trim(), kv => kv.Value);
 
         Providers ??= new Dictionary<string, ProviderConfig>();
+        // Presets removidos (xai streaming, Vosk) não ficam no arquivo.
+        foreach (var chave in Providers.Keys.Where(k => ProviderPresets.Get(k) is null).ToList())
+        {
+            Providers.Remove(chave);
+        }
         foreach (var preset in ProviderPresets.All)
         {
             if (!Providers.ContainsKey(preset.Id))

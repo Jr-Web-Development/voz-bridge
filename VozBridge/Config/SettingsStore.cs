@@ -100,13 +100,7 @@ public sealed class SettingsStore
 
         foreach (var preset in ProviderPresets.All)
         {
-            var cfg = preset.Defaults.Clone();
-            if (preset.Id == "vosk")
-            {
-                cfg.ModelPath = ProviderPresets.DefaultVoskModelPath();
-            }
-
-            settings.Providers[preset.Id] = cfg;
+            settings.Providers[preset.Id] = preset.Defaults.Clone();
         }
 
         settings.Normalize();

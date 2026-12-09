@@ -29,7 +29,7 @@ dotnet publish VozBridge/VozBridge.csproj \
   --self-contained true \
   -o dist
 
-# Nativas Linux/macOS do pacote Vosk não servem para o destino Windows.
+# Nativas Linux/macOS não servem para o destino Windows.
 find dist -maxdepth 1 \( -name '*.so' -o -name '*.dylib' \) -delete
 
 if [ ! -f dist/VozBridge.exe ]; then
@@ -37,8 +37,8 @@ if [ ! -f dist/VozBridge.exe ]; then
   exit 1
 fi
 
-if [ ! -f dist/libvosk.dll ]; then
-  echo "error: dist/libvosk.dll ausente (nativas win-x64 do Vosk)." >&2
+if [ ! -f dist/sherpa-onnx-c-api.dll ] || [ ! -f dist/onnxruntime.dll ]; then
+  echo "error: nativas do sherpa-onnx/ONNX Runtime ausentes em dist/." >&2
   exit 1
 fi
 

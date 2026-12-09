@@ -11,7 +11,7 @@ terminal — sem enviar Enter e sem executar comandos. O texto é colado com `Ct
 em foco quando você começou a ditar.
 
 - **Padrão:** reconhecimento **local** (offline), sem chave e sem custo.
-- **Opcional:** provedores em nuvem (xAI, OpenRouter, OpenCode, NVIDIA) ou endpoint próprio.
+- **Opcional:** provedores em nuvem (OpenRouter, OpenCode, NVIDIA) ou endpoint próprio.
 
 ---
 

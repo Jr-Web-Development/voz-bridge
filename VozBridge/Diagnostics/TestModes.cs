@@ -109,53 +109,10 @@ public static class TestModes
 
         return preset.Transport switch
         {
-            SttTransport.XaiStreaming => TestXai(settings, config, keySet, lines),
             SttTransport.OpenAiBatch => TestBatch(config, keySet, lines),
             SttTransport.SherpaLocal => TestParakeet(config, lines),
-            _ => TestVosk(config, lines),
+            _ => TestParakeet(config, lines),
         };
-    }
-
-    private static int TestXai(AppSettings settings, ProviderConfig config, bool keySet, List<string> lines)
-    {
-        return RunBlocking(async () =>
-        {
-            await using var provider = new XaiStreamingProvider(config, settings.Terms, settings.EndpointingMs);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-            try
-            {
-                await provider.StartAsync(timeout.Token);
-            }
-            catch (SttConnectionException ex) when (ex.AuthFailure)
-            {
-                if (!keySet)
-                {
-                    Line(lines, "API alcançável, credencial ausente");
-                    return Skip;
-                }
-
-                Line(lines, $"FAIL: {ex.Message}");
-                return Fail;
-            }
-            catch (Exception ex)
-            {
-                Line(lines, $"FAIL: {ex.Message}");
-                return Fail;
-            }
-
-            Line(lines, "evento: transcript.created");
-
-            var silence = WavEncoder.Silence(100);
-            for (var i = 0; i < 10; i++)
-            {
-                await provider.PushAsync(silence, timeout.Token);
-                await Task.Delay(100, timeout.Token);
-            }
-
-            await provider.StopAsync(CancellationToken.None);
-            Line(lines, "PASS: handshake + finalize concluídos");
-            return Pass;
-        }, lines);
     }
 
     private static int TestBatch(ProviderConfig config, bool keySet, List<string> lines)
@@ -210,45 +167,6 @@ public static class TestModes
             var body = result.Body.Length > 300 ? result.Body[..300] : result.Body;
             Line(lines, $"FAIL: HTTP {result.Status}: {body}");
             return Fail;
-        }, lines);
-    }
-
-    private static int TestVosk(ProviderConfig config, List<string> lines)
-    {
-        return RunBlocking(async () =>
-        {
-            var path = string.IsNullOrWhiteSpace(config.ModelPath)
-                ? ProviderPresets.DefaultVoskModelPath()
-                : config.ModelPath;
-            Line(lines, $"modelPath: {path}");
-            if (!VoskLocalProvider.ValidateModel(path, out var error))
-            {
-                Line(lines, $"SKIP: {error}");
-                return Skip;
-            }
-
-            await using var provider = new VoskLocalProvider(config);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            try
-            {
-                await provider.StartAsync(timeout.Token);
-            }
-            catch (Exception ex)
-            {
-                Line(lines, $"FAIL: {ex.Message}");
-                return Fail;
-            }
-
-            var frame = WavEncoder.Silence(100);
-            for (var i = 0; i < 5; i++)
-            {
-                await provider.PushAsync(frame, timeout.Token);
-            }
-
-            await provider.StopAsync(CancellationToken.None);
-            VoskModelCache.Unload();
-            Line(lines, "PASS: modelo carregado e áudio de teste processado");
-            return Pass;
         }, lines);
     }
 
@@ -868,7 +786,6 @@ public static class TestModes
             {
                 SttTransport.SherpaLocal => new SherpaLocalProvider(config, endpointing, limiarFala,
                     useVad, vadThreshold),
-                SttTransport.VoskLocal => new VoskLocalProvider(config),
                 _ => throw new InvalidOperationException(
                     $"--test-decode mede apenas provedores locais (recebido {preset.Transport})."),
             };

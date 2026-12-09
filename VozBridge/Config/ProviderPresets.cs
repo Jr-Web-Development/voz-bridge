@@ -4,9 +4,7 @@ namespace VozBridge.Config;
 
 public enum SttTransport
 {
-    XaiStreaming,
     OpenAiBatch,
-    VoskLocal,
     SherpaLocal,
 }
 
@@ -19,23 +17,9 @@ public sealed record ProviderPreset(
 public static class ProviderPresets
 {
     public const string NvidiaBaseUrl = "https://2b940e91-a70e-4483-a958-d50408b96589.invocation.api.nvcf.nvidia.com";
-    public const string VoskModelName = "vosk-model-small-pt-0.3";
-    public const string VoskModelUrl = "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip";
 
     public static IReadOnlyList<ProviderPreset> All { get; } = new List<ProviderPreset>
     {
-        new(
-            "xai",
-            "xAI (streaming)",
-            SttTransport.XaiStreaming,
-            new ProviderConfig
-            {
-                BaseUrl = "wss://api.x.ai/v1/stt",
-                Model = "grok-voice-transcribe-2.0",
-                KeyEnv = "XAI_API_KEY",
-                Language = "pt-BR",
-                SendPrompt = false,
-            }),
         new(
             "opencode",
             "OpenCode Zen",
@@ -43,7 +27,7 @@ public static class ProviderPresets
             new ProviderConfig
             {
                 BaseUrl = "https://opencode.ai/inference/openai/v1",
-                Model = "grok-voice-transcribe-2.0",
+                Model = "gpt-transcribe",
                 KeyEnv = "OPENCODE_API_KEY",
                 Language = "pt",
                 SendPrompt = false,
@@ -71,19 +55,6 @@ public static class ProviderPresets
                 KeyEnv = "NVIDIA_API_KEY",
                 Language = "pt-PT",
                 SendPrompt = false,
-            }),
-        new(
-            "vosk",
-            "Vosk local",
-            SttTransport.VoskLocal,
-            new ProviderConfig
-            {
-                BaseUrl = "",
-                Model = "",
-                KeyEnv = "",
-                Language = "pt",
-                SendPrompt = false,
-                ModelPath = "",
             }),
         new(
             "groq",
@@ -129,13 +100,9 @@ public static class ProviderPresets
 
     public static string DisplayName(string id) => Get(id)?.DisplayName ?? id;
 
-    public static SttTransport TransportOf(string id) => Get(id)?.Transport ?? SttTransport.XaiStreaming;
+    public static SttTransport TransportOf(string id) => Get(id)?.Transport ?? SttTransport.SherpaLocal;
 
-    public static bool RequiresKey(string id) =>
-        TransportOf(id) is not (SttTransport.VoskLocal or SttTransport.SherpaLocal);
-
-    public static string DefaultVoskModelPath() =>
-        Path.Combine(AppPaths.ModelsDir, VoskModelName);
+    public static bool RequiresKey(string id) => TransportOf(id) != SttTransport.SherpaLocal;
 
     public static string DefaultParakeetModelPath() =>
         Path.Combine(AppPaths.ModelsDir, "parakeet-tdt-0.6b-v3");

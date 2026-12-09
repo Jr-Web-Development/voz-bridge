@@ -249,12 +249,12 @@ public sealed class SettingsForm : Form
         AddRow(table, "", _sendPrompt);
         AddHint(table, "Envia seus termos como dica ao provedor em nuvem. O modelo local não usa vocabulário.");
 
-        // O campo serve Vosk E Parakeet: rótulo genérico. WrapContents evita que o botão
+        // Campo da pasta do modelo Parakeet; WrapContents evita que o botão seja cortado
         // seja cortado quando a janela é estreita (a captura da Store usa 1400 px, mas o
         // usuário pode redimensionar).
         var voskRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
         _voskPath.Width = 260;
-        _voskDownload.Text = "Baixar modelo Vosk pt-BR (32 MB)";
+        _voskDownload.Text = "Baixar modelo Parakeet (640 MB)";
         _voskDownload.AutoSize = true;
         _voskDownload.Click += OnDownloadModel;
         _browseModel.Click += (_, _) => EscolherPastaDoModelo();
@@ -654,9 +654,8 @@ public sealed class SettingsForm : Form
 
         var config = _working.ProviderOrDefault(item.Preset.Id);
         var transport = item.Preset.Transport;
-        var isVosk = transport == SttTransport.VoskLocal;
         var isSherpa = transport == SttTransport.SherpaLocal;
-        var local = isVosk || isSherpa;
+        var local = isSherpa;
 
         _loadingProvider = true;
         _baseUrl.Text = config.BaseUrl;
@@ -665,17 +664,13 @@ public sealed class SettingsForm : Form
         _language.Text = config.Language;
         _sendPrompt.Checked = config.SendPrompt;
         _voskPath.Text = string.IsNullOrWhiteSpace(config.ModelPath)
-            ? (isSherpa ? ProviderPresets.DefaultParakeetModelPath() : ProviderPresets.DefaultVoskModelPath())
+            ? ProviderPresets.DefaultParakeetModelPath()
             : config.ModelPath;
         _voskPath.Enabled = local;
         _browseModel.Enabled = local;
         _voskDownload.Enabled = local;
-        _voskDownload.Text = isSherpa
-            ? "Baixar modelo Parakeet (640 MB)"
-            : "Baixar modelo Vosk pt-BR (32 MB)";
-        _voskStatus.Text = isVosk
-            ? "O modelo é baixado uma vez e usado offline."
-            : isSherpa
+        _voskDownload.Text = "Baixar modelo Parakeet (640 MB)";
+        _voskStatus.Text = isSherpa
                 ? "Somente modelos Parakeet (pasta com encoder/decoder/joiner/tokens, ONNX int8). "
                   + "Para usar o nosso, clique em \"Baixar modelo Parakeet (640 MB)\"; ou aponte "
                   + "para uma pasta Parakeet que você já tenha."
@@ -718,11 +713,9 @@ public sealed class SettingsForm : Form
               + "erros recorrentes, use a aba Correções (De → Para)."
             : "Neste provedor o vocabulário é enviado para enviesar o reconhecimento "
               + "(keyterm/prompt). Correções continuam valendo para todos os provedores.";
-        _modelStatus.Text = isVosk
-            ? "Vosk é offline: não usa nome de modelo nem chave de API."
-            : transport == SttTransport.OpenAiBatch
-                ? "Use o botão Listar… para ver os modelos que o provedor expõe."
-                : "xAI streaming usa o modelo de transcrição do preset (ex.: grok-voice-transcribe-2.0).";
+        _modelStatus.Text = transport == SttTransport.OpenAiBatch
+            ? "Use o botão Listar… para ver os modelos que o provedor expõe."
+            : "Parakeet local não usa nome de modelo do servidor (é o arquivo em Modelo local).";
         _loadingProvider = false;
         _loadedProviderId = item.Preset.Id;
     }
@@ -738,7 +731,7 @@ public sealed class SettingsForm : Form
         config.KeyEnv = _keyEnv.Text.Trim();
         config.Language = _language.Text.Trim();
         config.SendPrompt = _sendPrompt.Checked;
-        if (ProviderPresets.TransportOf(providerId) is SttTransport.VoskLocal or SttTransport.SherpaLocal)
+        if (ProviderPresets.TransportOf(providerId) == SttTransport.SherpaLocal)
         {
             // Caminho do modelo só existe nos provedores locais; não contaminar os outros presets.
             config.ModelPath = _voskPath.Text.Trim();
@@ -807,21 +800,25 @@ public sealed class SettingsForm : Form
 
             var progress = new Progress<string>(text => _voskStatus.Text = text);
             var preset = (_providerCombo.SelectedItem as ProviderItem)?.Preset;
-            var path = preset?.Transport == SttTransport.SherpaLocal
-                ? await ParakeetModelDownloader.EnsureModelAsync(
-                    string.IsNullOrWhiteSpace(_voskPath.Text.Trim())
-                        ? ProviderPresets.DefaultParakeetModelPath()
-                        : _voskPath.Text.Trim(),
-                    progress,
-                    CancellationToken.None)
-                : await VoskModelDownloader.EnsureModelAsync(modelsDir, progress, CancellationToken.None);
+            if (preset?.Transport != SttTransport.SherpaLocal)
+            {
+                _voskStatus.Text = "Este provedor não usa modelo local.";
+                return;
+            }
+
+            var path = await ParakeetModelDownloader.EnsureModelAsync(
+                string.IsNullOrWhiteSpace(_voskPath.Text.Trim())
+                    ? ProviderPresets.DefaultParakeetModelPath()
+                    : _voskPath.Text.Trim(),
+                progress,
+                CancellationToken.None);
             _voskPath.Text = path;
             _voskStatus.Text = $"Modelo pronto: {path}";
         }
         catch (Exception ex)
         {
             _voskStatus.Text = $"Falha ao baixar o modelo: {ex.Message}";
-            Diagnostics.Log.Error("Download do modelo Vosk falhou", ex);
+            Diagnostics.Log.Error("Download do modelo local falhou", ex);
         }
         finally
         {
@@ -1002,16 +999,7 @@ public sealed class SettingsForm : Form
         var config = _working.ProviderOrDefault(providerId);
         var transport = ProviderPresets.TransportOf(providerId);
 
-        if (transport == SttTransport.XaiStreaming)
-        {
-            if (!Uri.TryCreate(config.BaseUrl, UriKind.Absolute, out var uri) ||
-                (uri.Scheme != "wss" && uri.Scheme != "ws"))
-            {
-                Warn("Base URL do xAI deve começar com wss://");
-                return;
-            }
-        }
-        else if (transport == SttTransport.OpenAiBatch)
+        if (transport == SttTransport.OpenAiBatch)
         {
             if (!Uri.TryCreate(config.BaseUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -1032,19 +1020,6 @@ public sealed class SettingsForm : Form
                      + "e parakeet-tokens.txt. Use \"Baixar modelo Parakeet\" para obter o modelo.");
                 return;
             }
-        }
-        else if (transport == SttTransport.VoskLocal)
-        {
-            var modelPath = string.IsNullOrWhiteSpace(config.ModelPath)
-                ? ProviderPresets.DefaultVoskModelPath()
-                : config.ModelPath;
-            if (!VoskLocalProvider.ValidateModel(modelPath, out var modelError))
-            {
-                Warn(modelError ?? "Modelo Vosk inválido.");
-                return;
-            }
-
-            config.ModelPath = modelPath;
         }
         if (ProviderPresets.RequiresKey(providerId) && !string.IsNullOrWhiteSpace(config.KeyEnv)
             && !KeyEnvRules.IsValidName(config.KeyEnv))
