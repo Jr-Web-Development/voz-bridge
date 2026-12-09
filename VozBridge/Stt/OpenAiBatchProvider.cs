@@ -196,7 +196,12 @@ public sealed class OpenAiBatchProvider : ISttProvider
             var dropBytes = dropMs * Audio.MicrophoneCapture.SampleRate / 1000 * 2;
             var keepBytes = Math.Max(0, _utterance.Count - dropBytes) & ~1;
             var pcm = _utterance.GetRange(0, Math.Min(keepBytes, _utterance.Count)).ToArray();
-            if (!_utterances.Writer.TryWrite(pcm))
+            if (_utterances.Writer.TryWrite(pcm))
+            {
+                // Pareamento 1:1 com o FinalText correspondente (alvo por frase).
+                UtteranceEnded?.Invoke();
+            }
+            else
             {
                 Error?.Invoke(new SttError(
                     "Fila de transcrição cheia: uma frase foi descartada.",
