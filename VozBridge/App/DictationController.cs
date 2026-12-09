@@ -23,6 +23,12 @@ public sealed class DictationController : IAsyncDisposable
 
     /// <summary>Microfone pausado porque o foco está numa janela inválida (shell/desktop/nós).</summary>
     private bool _micPausadoPorFoco;
+
+    /// <summary>Último instante com fala detectada — usado para decidir se há frase aberta.</summary>
+    private DateTimeOffset _ultimaFalaEm = DateTimeOffset.MinValue;
+
+    /// <summary>Alvo que só passa a valer depois que a frase em andamento terminar.</summary>
+    private TargetWindow? _alvoPendente;
     private CancellationTokenSource? _sessionCts;
     private DictationState _state = DictationState.Disabled;
     private string _lastInserted = "";
@@ -370,10 +376,19 @@ public sealed class DictationController : IAsyncDisposable
             if (IsDictating)
             {
                 var mudou = _target?.Hwnd != valido.Hwnd;
-                _target = valido;
-                if (mudou)
+                var emSilencio = DateTimeOffset.Now - _ultimaFalaEm > TimeSpan.FromMilliseconds(800);
+                if (mudou && emSilencio)
                 {
+                    _target = valido;
+                    _alvoPendente = null;
                     Diagnostics.Log.Info($"Alvo atualizado para '{valido.Title}'.");
+                }
+                else if (mudou)
+                {
+                    // Frase em andamento: o texto dela continua indo para a janela onde começou;
+                    // o novo alvo vale a partir da próxima frase.
+                    _alvoPendente = valido;
+                    Diagnostics.Log.Info($"Alvo trocado para '{valido.Title}' (vale na próxima frase).");
                 }
 
                 if (_micPausadoPorFoco)
