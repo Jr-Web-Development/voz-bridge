@@ -406,7 +406,9 @@ Windows/WSL-only (WinForms + P/Invoke), licenciado em MIT.
 - Áudio existe apenas em memória e é enviado ao provedor configurado (ou processado localmente pelo
   Parakeet). Nenhum áudio é gravado, versionado ou enviado a outro destino.
 - A fila de textos pendentes é apenas em memória; ao sair, o app pergunta antes de descartar.
-- Nenhuma chave é gravada em disco ou em log; `keyEnv` aparece apenas como `SET`/`UNSET`.
+- Chave informada na tela fica em `%APPDATA%\VozBridge\keys.json`, criptografada com **DPAPI**
+  (escopo do usuário do Windows); alternativamente o app lê a variável de ambiente do provedor.
+  A chave nunca aparece em log — apenas `SET`/`UNSET`.
 - Nenhum Enter é enviado e nenhum comando é executado — só clipboard + `Ctrl+V`.
 
 ## Estrutura

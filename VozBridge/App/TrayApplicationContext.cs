@@ -29,6 +29,18 @@ public sealed class TrayApplicationContext : ApplicationContext
     {
         AppPaths.EnsureAll();
         _settings = _store.Load();
+        // Persiste o estado normalizado na abertura: migra provedores removidos (xai/vosk) e
+        // limita valores fora de faixa, para o arquivo não ficar divergente do que o app usa.
+        try
+        {
+            _settings.Normalize();
+            _store.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao normalizar as configurações na abertura", ex);
+        }
+
         Diagnostics.Log.Info(
             $"VozBridge iniciado (pid {Environment.ProcessId}, provider {_settings.ProviderId}, "
             + $"atalho {_settings.PrimaryHotkey}). Ícone na área de notificação; se não aparecer, "
@@ -277,6 +289,18 @@ public sealed class TrayApplicationContext : ApplicationContext
         try
         {
             _settings = _store.Load();
+        // Persiste o estado normalizado na abertura: migra provedores removidos (xai/vosk) e
+        // limita valores fora de faixa, para o arquivo não ficar divergente do que o app usa.
+        try
+        {
+            _settings.Normalize();
+            _store.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error("Falha ao normalizar as configurações na abertura", ex);
+        }
+
             _controller.ApplySettings(_settings);
         }
         catch (Exception ex)
