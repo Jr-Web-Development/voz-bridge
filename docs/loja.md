@@ -27,8 +27,8 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
 **Como funciona no uso**
 - Só capta enquanto uma janela de texto está em foco: ao clicar na barra de tarefas ou no desktop, o
   microfone é fechado e volta quando você retorna a uma janela.
-- Não mistura conversas: cada frase vai para a janela onde ela começou, mesmo que você troque de
-  aplicativo no meio da fala.
+- Cada frase vai para a janela em que você começou a falar — se trocar de aplicativo no meio da
+  fala, o texto daquela frase continua indo para a janela de origem.
 - Reconhecimento em CPU, sem placa de vídeo dedicada.
 - Detecta o fim da fala automaticamente (Silero VAD), sem precisar apertar nada entre frases.
 - Fila inteligente: se a janela de destino não estiver ativa, o texto entra quando você voltar.
