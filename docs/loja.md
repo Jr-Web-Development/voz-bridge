@@ -25,8 +25,8 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
 - Sugestões para palavras fora do dicionário, com aplicação opcional.
 
 **Como funciona no uso**
-- Só capta enquanto uma janela de texto está em foco: ao clicar na barra de tarefas ou no desktop, o
-  microfone é fechado e volta quando você retorna a uma janela.
+- Só capta com uma janela de destino em foco: ao clicar na barra de tarefas, no desktop ou em um app
+  sem campo compatível, o microfone é fechado e volta quando você retorna a uma janela.
 - Cada frase vai para a janela em que você começou a falar — se trocar de aplicativo no meio da
   fala, o texto daquela frase continua indo para a janela de origem.
 - Reconhecimento em CPU, sem placa de vídeo dedicada.
