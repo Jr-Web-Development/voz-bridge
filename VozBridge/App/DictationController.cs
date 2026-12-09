@@ -20,6 +20,9 @@ public sealed class DictationController : IAsyncDisposable
     private AppSettings _settings;
     private ISttProvider? _provider;
     private TargetWindow? _target;
+
+    /// <summary>Microfone pausado porque o foco está numa janela inválida (shell/desktop/nós).</summary>
+    private bool _micPausadoPorFoco;
     private CancellationTokenSource? _sessionCts;
     private DictationState _state = DictationState.Disabled;
     private string _lastInserted = "";
@@ -68,6 +71,9 @@ public sealed class DictationController : IAsyncDisposable
     public AppSettings Settings => _settings;
 
     public bool IsDictating => _state is DictationState.Active or DictationState.Connecting;
+
+    /// <summary>Microfone aberto agora (false quando pausado por foco inválido).</summary>
+    public bool IsCapturingAudio => _mic.IsRecording;
 
     public void ApplySettings(AppSettings settings)
     {
@@ -234,6 +240,7 @@ public sealed class DictationController : IAsyncDisposable
         try
         {
             _mic.Stop();
+        _micPausadoPorFoco = false;
 
             // Encerramento normal: o flush depende do token da sessão ainda ativo.
             // O cancelamento imediato é exclusivo da parada de emergência.
@@ -357,6 +364,37 @@ public sealed class DictationController : IAsyncDisposable
         if (TargetWindow.TryValidate(hwnd, out var valido, out _))
         {
             _ultimoAlvo = valido;
+
+            // Escuta só com janela válida em foco: se estava pausada por foco inválido, volta.
+            if (IsDictating && _micPausadoPorFoco)
+            {
+                _target = valido;
+                try
+                {
+                    _mic.Start();
+                    _micPausadoPorFoco = false;
+                    Diagnostics.Log.Info($"Escuta retomada (foco em '{valido.Title}').");
+                }
+                catch (Exception ex)
+                {
+                    Diagnostics.Log.Error("Falha ao retomar o microfone", ex);
+                }
+            }
+        }
+        else if (IsDictating && !_micPausadoPorFoco)
+        {
+            // Foco foi para a barra de tarefas/desktop/nosso app: fecha o microfone, mantendo a
+            // sessão de STT viva (nenhum provider é reiniciado).
+            try
+            {
+                _mic.Stop();
+                _micPausadoPorFoco = true;
+                Diagnostics.Log.Info("Escuta pausada: foco sem janela de destino.");
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.Log.Error("Falha ao pausar o microfone", ex);
+            }
         }
 
         if (hwnd == IntPtr.Zero || _queue.Count == 0)

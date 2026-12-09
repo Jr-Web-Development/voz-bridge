@@ -87,6 +87,12 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool AllocConsole();
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+
+    /// <summary>HWND de uma janela pela classe (ex.: "Shell_TrayWnd" = barra de tarefas).</summary>
+    public static IntPtr FindWindowByClass(string className) => FindWindow(className, null);
+
     public static string WindowClass(IntPtr hWnd)
     {
         if (hWnd == IntPtr.Zero)
