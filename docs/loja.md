@@ -25,16 +25,19 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
 - Sugestões para palavras fora do dicionário, com aplicação opcional.
 
 **Como funciona no uso**
+- Só capta enquanto uma janela de texto está em foco: ao clicar na barra de tarefas ou no desktop, o
+  microfone é fechado e volta quando você retorna a uma janela.
+- Não mistura conversas: cada frase vai para a janela onde ela começou, mesmo que você troque de
+  aplicativo no meio da fala.
 - Reconhecimento em CPU, sem placa de vídeo dedicada.
 - Detecta o fim da fala automaticamente (Silero VAD), sem precisar apertar nada entre frases.
-- Fila inteligente: se você trocar de janela enquanto fala, o texto entra quando voltar.
+- Fila inteligente: se a janela de destino não estiver ativa, o texto entra quando você voltar.
 
 **Funciona do jeito que você quer**
 - Atalho principal configurável (padrão F9), emergência Ctrl+Shift+F9.
 - Colagem com Ctrl+V ou Ctrl+Shift+V (para terminais).
-- Provedores em nuvem opcionais (xAI, OpenRouter, OpenCode, NVIDIA NIM, endpoint próprio) —
-  a chave pode ser colada na própria tela, salva criptografada para o seu usuário do Windows
-  (sem precisar mexer em variáveis de ambiente).
+- Provedores em nuvem opcionais (OpenRouter, OpenCode, NVIDIA NIM, endpoint próprio) — a chave pode
+  ser colada na própria tela, salva criptografada para o seu usuário do Windows (sem variáveis de ambiente).
 - Fica na bandeja do sistema, sem janela aberta.
 
 ## Recursos (bullets da listagem)

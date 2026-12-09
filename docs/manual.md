@@ -44,6 +44,17 @@ Se a janela do assistente não aparecer, abra o menu da bandeja → **Configura�
 
 **Regras de segurança do app:** nunca envia Enter, nunca executa comandos e nunca grava áudio em disco.
 
+### O microfone só capta com janela em foco
+
+- Enquanto uma **janela de texto** está em foco, o app capta.
+- Ao **clicar** na barra de tarefas, no desktop ou em um app sem destino, o microfone é **fechado**
+  (a sessão de reconhecimento continua viva; só o áudio para).
+- Ao voltar para uma janela, a captura **retoma** automaticamente.
+- **Nada é misturado:** cada frase é entregue à janela onde a fala **começou**. Se você trocar de
+  aplicativo no meio de uma frase, o texto dela ainda entra na janela de origem; a frase seguinte já
+  entra na nova.
+- Mover o ponteiro do mouse não muda nada: o critério é o **foco da janela**, não a posição do cursor.
+
 ### Se você trocar de janela no meio
 
 O texto não se perde: ele fica em uma **fila em memória** e é colado quando você volta para a janela de
