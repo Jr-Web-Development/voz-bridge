@@ -45,6 +45,7 @@ public static class TestModes
             "--test-key" => RunTestKey(args, lines),
             "--test-exit" => RunTestExit(lines),
             "--test-model-path" => RunTestModelPath(args, lines),
+            "--bench-whisper" => RunBenchWhisper(args, lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -702,6 +703,100 @@ public static class TestModes
         {
             backup.Normalize();
             store.Save(backup);
+        }
+    }
+
+    /// <summary>
+    /// Decodifica um WAV com Whisper (sherpa-onnx) para comparar com o Parakeet no mesmo áudio:
+    /// mesmo texto esperado, tempo de decode e idioma forçado (pt).
+    /// </summary>
+    private static int RunBenchWhisper(string[] args, List<string> lines)
+    {
+        var dir = ReadOption(args, "--dir");
+        var wav = ReadOption(args, "--wav");
+        var lang = ReadOption(args, "--lang") ?? "pt";
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir) ||
+            string.IsNullOrWhiteSpace(wav) || !File.Exists(wav))
+        {
+            Line(lines, "uso: --bench-whisper --dir <pasta-do-modelo> --wav <arquivo.wav> [--lang pt]");
+            return Fail;
+        }
+
+        var pcm = ReadWavPcm16(wav, out var sampleRate);
+        if (pcm.Length == 0 || sampleRate != 16000)
+        {
+            Line(lines, $"FAIL: WAV precisa ser PCM 16 kHz mono 16-bit (recebido {sampleRate} Hz)");
+            return Fail;
+        }
+
+        var samples = new float[pcm.Length / 2];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8)) / 32768f;
+        }
+
+        try
+        {
+            SherpaLocalProvider.PreloadOnnxRuntime();
+            // Seleção por NOME conhecido e, no fallback, pelo menor ARQUIVO (int8 é o menor) —
+            // nunca por comprimento do caminho.
+            static string? Escolher(string dir, string padrao, string? preferido)
+            {
+                var exato = Directory.GetFiles(dir, padrao)
+                    .FirstOrDefault(f => Path.GetFileName(f).Equals(preferido, StringComparison.OrdinalIgnoreCase));
+                // fallback: o menor arquivo é o quantizado (int8)
+                return exato ?? Directory.GetFiles(dir, padrao)
+                    .OrderBy(f => new FileInfo(f).Length)
+                    .FirstOrDefault();
+            }
+
+            var enc = Escolher(dir, "*encoder*.onnx", "turbo-encoder.int8.onnx");
+            var dec = Escolher(dir, "*decoder*.onnx", "turbo-decoder.int8.onnx");
+            var tok = Directory.GetFiles(dir, "*tokens*.txt").FirstOrDefault();
+            if (enc is null || dec is null || tok is null)
+            {
+                Line(lines, $"FAIL: modelo incompleto em {dir} (encoder/decoder/tokens)");
+                return Fail;
+            }
+
+            var config = new SherpaOnnx.OfflineRecognizerConfig();
+            config.FeatConfig.SampleRate = 16000;
+            config.FeatConfig.FeatureDim = 80;
+            config.ModelConfig.Whisper = new SherpaOnnx.OfflineWhisperModelConfig
+            {
+                Encoder = enc,
+                Decoder = dec,
+                Language = lang,
+                Task = "transcribe",
+                TailPaddings = -1,
+            };
+            config.ModelConfig.Tokens = tok;
+            config.ModelConfig.NumThreads = 6;
+            config.ModelConfig.Provider = "cpu";
+            config.ModelConfig.ModelType = "whisper";
+
+            var carga = System.Diagnostics.Stopwatch.StartNew();
+            using var rec = new SherpaOnnx.OfflineRecognizer(config);
+            carga.Stop();
+
+            var decode = System.Diagnostics.Stopwatch.StartNew();
+            using var stream = rec.CreateStream();
+            stream.AcceptWaveform(16000, samples);
+            rec.Decode(stream);
+            decode.Stop();
+
+            var audioSec = samples.Length / 16000.0;
+            var texto = stream.Result.Text?.Trim() ?? "";
+            Line(lines, $"  modelo: {Path.GetFileName(enc)} + {Path.GetFileName(dec)} | lang={lang}");
+            Line(lines, $"  carga {carga.Elapsed.TotalSeconds:0.0} s · decode {decode.Elapsed.TotalSeconds:0.00} s "
+                      + $"para {audioSec:0.0} s de áudio (RTF {decode.Elapsed.TotalSeconds / audioSec:0.00})");
+            Line(lines, $"  texto: {texto}");
+            return Pass;
+        }
+        catch (Exception ex)
+        {
+            Line(lines, $"FAIL: {ex.Message}");
+            return Fail;
         }
     }
 
