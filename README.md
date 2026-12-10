@@ -5,7 +5,7 @@ português brasileiro e insere o texto no campo que estava focado quando o ditad
 A inserção é feita com clipboard + `Ctrl+V` (ou `Ctrl+Shift+V`), **nunca** com Enter, e o app
 **não executa comandos**.
 
-Alvo principal: o terminal integrado do Herdr, mas qualquer campo que aceite colagem funciona.
+Alvo principal: o terminal integrado do herdr, mas qualquer campo que aceite colagem funciona.
 
 - Áudio apenas em memória: nada de `.wav`/`.pcm` em disco.
 - Texto final vai para o clipboard e é colado na janela-alvo; se a janela não estiver em foco,
@@ -177,7 +177,7 @@ VozBridge.exe --test-key          # grava, lê, confere e apaga um valor de test
   **Vocabulário (hotwords) no Parakeet — medido, não ajuda hoje:** o binding C# expõe
   `HotwordsFile`/`HotwordsScore` e `ModelingUnit`/`BpeVocab` (confirmado por reflexão), mas exige
   `decoding_method = modified_beam_search`. A/B com o mesmo WAV pt-BR e uma lista com
-  `Herdr/EasyBudget/webhook/commit/VozBridge/Parakeet`, scores 2, 4 e 8, com e sem `bpe`:
+  `herdr/EasyBudget/webhook/commit/VozBridge/Parakeet`, scores 2, 4 e 8, com e sem `bpe`:
   **texto idêntico** (`Erd, e Azibudit, Vebup, Camit`) e custo de RTF 0,21 → 0,26–0,48. Por isso o
   app usa `greedy_search` sem hotwords; personalização hoje é só a aba **Correções**.
   **Requisito crítico:** o processo precisa carregar `onnxruntime.dll` **do próprio app** antes de
@@ -204,7 +204,7 @@ então o padrão é **VAD ligado com 300 ms**.
 Em áudio longo o ganho varia mais (1,8 a 2,9 s entre execuções), então não use esse número
 como promessa. O que é estável: RMS @400 **mutila palavra**; VAD não.
 
-### Medição com voz real (Herdr, pt-BR, i7-8565U)
+### Medição com voz real (herdr, pt-BR, i7-8565U)
 
 > **O que o número mede:** `Delay fala->texto` conta do **último quadro com fala detectada** até o
 > texto pronto — ou seja, endpointing + inferência. Não inclui o tempo em que você ficou falando.
@@ -269,7 +269,7 @@ existe — e funciona — são dois mecanismos explícitos:
 | Vocabulário no **Parakeet local** | — | **não muda o reconhecimento**; só evita que o termo volte à lista de revisão |
 
 Exemplo real (erros medidos nos testes com o Parakeet, já cadastrados nesta instalação):
-`Voz Bride/Vós-Bride/vozbride → VozBridge`, `Erd/Erdra → Herdr`, `Azibudit/Yazibudit → EasyBudget`,
+`Voz Bride/Vós-Bride/vozbride → VozBridge`, `Erd/Erdra → herdr`, `Azibudit/Yazibudit → EasyBudget`,
 `Vebup/Vebok/Veboq/Vibok → webhook`, `Camit/Kamid/Kamita → commit`, `Nilmaros/Nómarus → números`.
 São regras de palavra inteira: `Erdogan`, `vebupzinho` e `Camitinho` **não** são alterados (verificado).
 
@@ -360,7 +360,7 @@ Marca-da-Web não muda nada (o arquivo só tem o stream `:$DATA`). Consequência
 | `--test-connection --provider opencode` | **SKIP** (exit 2): HTTP 401 sem chave |
 | `--test-connection --provider openrouter` | formato multipart corrigido e revalidado; resposta final 403 por limite da própria chave (`$0.00 de $0.00`) |
 | `--test-connection --provider nvidia` | HTTP 403 “Authorization failed” (o mesmo com `curl`; credencial/endpoint, não o app) |
-| `--test-mic`, `--test-paste`, smoke da bandeja/F9/Herdr | **bloqueado**: exigem executar o binário no Windows |
+| `--test-mic`, `--test-paste`, smoke da bandeja/F9/herdr | **bloqueado**: exigem executar o binário no Windows |
 | Fallback WASAPI do microfone | **só compilação**: caminho usado quando o MME não enumera; não executado aqui |
 
 Para validar os itens bloqueados sem comprar certificado, use o **Windows Sandbox** (imagem limpa,

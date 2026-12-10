@@ -726,6 +726,16 @@ public static class TestModes
             new() { From = "kamit", To = "commit-message" },
         });
         Line(lines, $"  com correção do usuário (kamit → commit-message): {comUsuario}");
+        // Caminho real: mesma ordem do controller (Correções do usuário -> pacote, se ligado).
+        var cfg = new SettingsStore().Load();
+        var efetivo = TextNormalizer.Apply(texto, cfg.Corrections).Trim();
+        if (cfg.EnableTechPack)
+        {
+            efetivo = TechLexicon.Apply(efetivo, cfg.Corrections);
+        }
+
+        Line(lines, $"  EnableTechPack (settings.json) = {cfg.EnableTechPack}");
+        Line(lines, $"  saída efetiva pelo fluxo real: {efetivo}");
         return Pass;
     }
 

@@ -26,7 +26,8 @@ public static class TechLexicon
         new() { From = "yaze budget", To = "EasyBudget" },
         new() { From = "yazybud", To = "EasyBudget" },
         new() { From = "paraket", To = "Parakeet" },
-        new() { From = "herder", To = "Herdr" },
+        new() { From = "herder", To = "herdr" },
+        new() { From = "herder app", To = "herdr" },
     };
 
     /// <summary>

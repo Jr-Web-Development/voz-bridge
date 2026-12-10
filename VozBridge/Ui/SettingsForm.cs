@@ -50,6 +50,11 @@ public sealed class SettingsForm : Form
         Text = "Aplicar sugestões automaticamente (só erros de 1 letra, ≥5 letras)",
         AutoSize = true,
     };
+    private readonly CheckBox _techPack = new()
+    {
+        Text = "Aplicar pacote técnico automático (commit, webhook, branch, GitHub…)",
+        AutoSize = true,
+    };
     private readonly Label _wordsStatus = new();
 
     private bool _capturingHotkey;
@@ -505,6 +510,7 @@ public sealed class SettingsForm : Form
         };
         _wordsStatus.AutoSize = true;
         _wordsStatus.ForeColor = SystemColors.GrayText;
+        _techPack.Checked = _working.EnableTechPack;
         _wordsStatus.Text = File.Exists(VozBridge.Config.SpellingHints.DefaultWordsPath)
             ? "Lista pt-BR instalada."
             : "Lista pt-BR ausente: o log não apontará palavras suspeitas.";
@@ -512,6 +518,7 @@ public sealed class SettingsForm : Form
         var pacoteTecnico = new Button { Text = "Adicionar pacote de termos técnicos", AutoSize = true };
         pacoteTecnico.Click += (_, _) => AdicionarPacoteTecnico();
         bottom.Controls.Add(hint);
+        bottom.Controls.Add(_techPack);
         bottom.Controls.Add(pacoteTecnico);
         bottom.Controls.Add(_autoApply);
         bottom.Controls.Add(_wordsDownload);
@@ -1050,6 +1057,7 @@ public sealed class SettingsForm : Form
         _working.VadThreshold = (float)_vadThreshold.Value;
         _working.Terms = _termList.Items.Cast<string>().ToList();
         _working.AutoApplySuggestions = _autoApply.Checked;
+        _working.EnableTechPack = _techPack.Checked;
         _working.Corrections = ReadCorrections();
         _working.Normalize();
 
@@ -1142,9 +1150,13 @@ public sealed class SettingsForm : Form
             }
         }
 
+        // As regras viram a fonte da verdade: desliga o automático para não aplicar duas vezes e
+        // para que remover uma linha da grade realmente a desative.
+        _techPack.Checked = false;
+
         _wordsStatus.Text = adicionadas > 0
-            ? $"{adicionadas} regra(s) adicionada(s). Clique em Salvar para aplicar."
-            : "Todas as regras do pacote já estão na lista.";
+            ? $"{adicionadas} regra(s) copiada(s) para a lista e pacote automático desligado. Clique em Salvar."
+            : "Todas as regras já estão na lista; pacote automático desligado. Clique em Salvar.";
     }
 
     private List<CorrectionRule> ReadCorrections()

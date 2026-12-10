@@ -131,7 +131,7 @@ vermelho = erro.
 ## 8. Configurações — aba Correções
 
 Regras **De → Para**, aplicadas palavra inteira, sem diferenciar maiúsculas/minúsculas, depois da
-transcrição e antes da colagem. Exemplo: `Vebup → webhook`, `Erd → Herdr`.
+transcrição e antes da colagem. Exemplo: `Vebup → webhook`, `Erd → herdr`.
 
 É o recurso mais eficaz para jargão: o modelo continua ouvindo o mesmo, mas o texto sai corrigido. Vale
 nos modelos local e nuvem.

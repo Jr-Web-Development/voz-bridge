@@ -66,6 +66,12 @@ public sealed class AppSettings
 
     /// <summary>Aplica sugestões de grafia automaticamente (só erros de 1 letra, ≥5 letras).</summary>
     public bool AutoApplySuggestions { get; set; }
+
+    /// <summary>
+    /// Pacote técnico embutido (kamit→commit, Vebop→webhook…). Ligado = aplica sem regras na grade;
+    /// o usuário desliga ao copiar as regras para Correções, onde elas ficam editáveis.
+    /// </summary>
+    public bool EnableTechPack { get; set; } = true;
     public List<string> Terms { get; set; } = new();
     public List<CorrectionRule> Corrections { get; set; } = new();
     public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
@@ -95,6 +101,7 @@ public sealed class AppSettings
         FirstRunShown = FirstRunShown,
         PendingWords = new Dictionary<string, int>(PendingWords),
         AutoApplySuggestions = AutoApplySuggestions,
+        EnableTechPack = EnableTechPack,
         Terms = Terms.ToList(),
         Corrections = Corrections.Select(c => c.Clone()).ToList(),
         Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
