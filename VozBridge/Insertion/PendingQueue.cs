@@ -56,6 +56,13 @@ public sealed class PendingQueue
             return 0;
         }
 
+        var elegiveis = _items.Count(i => i.Hwnd == foreground);
+        if (elegiveis == 0)
+        {
+            return 0;
+        }
+
+        Diagnostics.Log.Info($"Fila: tentando colar {elegiveis} bloco(s) na janela ativa.");
         var pasted = 0;
         foreach (var item in _items.Where(i => i.Hwnd == foreground).ToList())
         {
@@ -79,7 +86,13 @@ public sealed class PendingQueue
 
         if (pasted > 0)
         {
+            Diagnostics.Log.Info($"Fila: {pasted} bloco(s) colado(s); restam {_items.Count}.");
             Changed?.Invoke();
+        }
+        else
+        {
+            Diagnostics.Log.Info(
+                $"Fila: nenhum bloco colado (foco atual {NativeMethods.GetForegroundWindow()} != alvo {foreground}).");
         }
 
         return pasted;

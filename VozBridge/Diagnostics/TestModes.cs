@@ -923,13 +923,30 @@ public static class TestModes
             cortes.Add(acumulado * 1000 / taxa);
         }
 
-        Line(lines, $"  partes: {partes.Count} ({string.Join(", ", duracoes.Select(d => d + " ms"))})");
+        Line(lines, $"  com pausas -> partes: {partes.Count} ({string.Join(", ", duracoes.Select(d => d + " ms"))})");
         Line(lines, $"  cortes em: {string.Join(", ", cortes.Take(cortes.Count - 1).Select(c => c + " ms"))}");
-        Line(lines, $"  todos <= {maxMs} ms: {duracoes.All(d => d <= maxMs)}");
-        Line(lines, "  (pausas plantadas em 7000 ms e 14000 ms)");
 
-        var ok = duracoes.All(d => d <= maxMs)
-                 && cortes.Take(cortes.Count - 1).All(c => Math.Abs(c - 7000) <= 3200 || Math.Abs(c - 14000) <= 3200);
+        // Exigência: o corte tem de cair DENTRO da pausa (7000–7200 e 14000–14200), +-150 ms.
+        var cortesValidos = cortes.Take(cortes.Count - 1).ToList();
+        var corteOk = cortesValidos.Count == 2
+                      && Math.Abs(cortesValidos[0] - 7100) <= 150
+                      && Math.Abs(cortesValidos[1] - 14100) <= 150;
+
+        // Tom contínuo, sem pausa plantada: nada de parte minúscula (>=300 ms) nem acima do teto.
+        var continuo = new float[taxa * 20];
+        for (var i = 0; i < continuo.Length; i++)
+        {
+            continuo[i] = (float)(0.3 * Math.Sin(2 * Math.PI * 220 * i / taxa));
+        }
+
+        var partesContinuas = VozBridge.Stt.SherpaLocalProvider.SplitLong(continuo, maxMs, taxa);
+        var duracoesContinuas = partesContinuas.Select(p => p.Length * 1000 / taxa).ToList();
+        Line(lines, $"  tom contínuo -> partes: {partesContinuas.Count} ({string.Join(", ", duracoesContinuas.Select(d => d + " ms"))})");
+
+        var ok = corteOk
+                 && duracoes.All(d => d <= maxMs)
+                 && duracoesContinuas.All(d => d <= maxMs && d >= 300);
+        Line(lines, $"  corte dentro da pausa: {corteOk}; contínuo entre 300 ms e {maxMs} ms: {duracoesContinuas.All(d => d <= maxMs && d >= 300)}");
         return ok ? Pass : Fail;
     }
 

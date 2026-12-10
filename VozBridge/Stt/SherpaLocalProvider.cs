@@ -155,6 +155,11 @@ public sealed class SherpaLocalProvider : ISttProvider
     /// Carrega o modelo em segundo plano no início do app (quando o provedor é local), para o
     /// primeiro F9 já responder na hora em vez de pagar 7–14 s de carga.
     /// </summary>
+    private static Task? _preload;
+
+    /// <summary>Pré-carga em andamento (o primeiro F9 espera por ela em vez de recarregar).</summary>
+    public static Task? PreloadTask => _preload;
+
     public static void PreloadInBackground(ProviderConfig config)
     {
         if (!ValidateModel(ResolvedModelPath(config), out var error))
@@ -163,7 +168,7 @@ public sealed class SherpaLocalProvider : ISttProvider
             return;
         }
 
-        _ = Task.Run(() =>
+        _preload = Task.Run(() =>
         {
             try
             {
@@ -211,6 +216,14 @@ public sealed class SherpaLocalProvider : ISttProvider
             // RTF 0,75 e 7 threads 0,52, contra 0,28 em 6 e 0,29 em 4 — hiperthread disputando.
             // Cap em 6 evita o pior caso sem perder o melhor caso em máquina ociosa.
             var threads = DesiredThreads;
+            // Se a pré-carga do início do app ainda está rodando, espera por ELA: sem isso o F9
+            // disputava o lock do cache e a tela ficava ~11 s sem responder ao primeiro acionamento.
+            var preload = _preload;
+            if (preload is { IsCompleted: false })
+            {
+                Diagnostics.Log.Info("Aguardando a pré-carga do Parakeet (primeiro F9 após abrir o app)…");
+            }
+
             // Cache: cada F9 cria um provider novo, e recarregar 640 MB custaria ~8 s por ditado.
             _recognizer = SherpaRecognizerCache.Get(path, threads, out var cacheHit);
             Diagnostics.Log.Info(cacheHit
@@ -373,6 +386,8 @@ public sealed class SherpaLocalProvider : ISttProvider
         var restante = samples;
         var amostrasPorMs = sampleRate / 1000.0;
         var maxAmostras = (int)(maxMs * amostrasPorMs);
+        // Cauda curta não é decodificada sozinha: abaixo disso ela é fundida na parte anterior.
+        var minAmostras = (int)(300 * amostrasPorMs);
 
         while (restante.Length > maxAmostras)
         {
@@ -397,6 +412,11 @@ public sealed class SherpaLocalProvider : ISttProvider
             }
 
             var corte = melhorInicio + bloco / 2;
+            if (restante.Length - corte < minAmostras)
+            {
+                corte = restante.Length; // funde a sobra na parte atual
+            }
+
             resultado.Add(restante[..corte]);
             restante = restante[corte..];
         }

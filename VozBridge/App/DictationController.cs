@@ -189,36 +189,18 @@ public sealed class DictationController : IAsyncDisposable
 
         var provider = CreateProvider();
         _provider = provider;
+        _providerReady = false;
+        lock (_preBufferLock)
+        {
+            _preBuffer.Clear();
+        }
         provider.UtteranceStarted += OnUtteranceStarted;
         provider.UtteranceEnded += OnUtteranceEnded;
         provider.FinalText += OnFinalText;
         provider.Error += OnProviderError;
 
-        try
-        {
-            await provider.StartAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            var message = ex is SttConnectionException sce
-                ? sce.Message
-                : $"Falha ao iniciar a transcrição: {ex.Message}";
-            Diagnostics.Log.Error("Início do provider falhou", ex);
-            await DisposeProviderAsync();
-            SetState(DictationState.ConnectionError);
-            Notify?.Invoke(message);
-            _transitioning = false;
-            return;
-        }
-
-        if (ct.IsCancellationRequested)
-        {
-            await DisposeProviderAsync();
-            SetState(DictationState.Disabled);
-            _transitioning = false;
-            return;
-        }
-
+        // Microfone primeiro: o aquecimento do Parakeet leva ~0,3–0,5 s e quem fala logo depois do
+        // F9 perdia o início da frase. Os quadros ficam no pré-buffer até o provider ficar pronto.
         try
         {
             _mic.Start();
@@ -232,6 +214,35 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
+        try
+        {
+            await provider.StartAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            var message = ex is SttConnectionException sce
+                ? sce.Message
+                : $"Falha ao iniciar a transcrição: {ex.Message}";
+            Diagnostics.Log.Error("Início do provider falhou", ex);
+            _mic.Stop();
+            await DisposeProviderAsync();
+            SetState(DictationState.ConnectionError);
+            Notify?.Invoke(message);
+            _transitioning = false;
+            return;
+        }
+
+        if (ct.IsCancellationRequested)
+        {
+            _mic.Stop();
+            await DisposeProviderAsync();
+            SetState(DictationState.Disabled);
+            _transitioning = false;
+            return;
+        }
+
+        _providerReady = true;
+        DrainPreBuffer();
         SetState(DictationState.Active);
         _transitioning = false;
     }
@@ -244,6 +255,12 @@ public sealed class DictationController : IAsyncDisposable
         }
 
         _transitioning = true;
+        _providerReady = false;
+        lock (_preBufferLock)
+        {
+            _preBuffer.Clear();
+        }
+
         try
         {
             _mic.Stop();
@@ -472,6 +489,17 @@ public sealed class DictationController : IAsyncDisposable
         };
     }
 
+    /// <summary>
+    /// Enquanto o provider aquece (Parakeet ~0,3–0,5 s), os quadros ficam neste buffer para que
+    /// quem começa a falar logo após o F9 não perca o início da frase. Teto de 3 s.
+    /// </summary>
+    private readonly List<byte[]> _preBuffer = new();
+    private readonly object _preBufferLock = new();
+    private bool _providerReady;
+    private bool _preBufferOverflowLogged;
+    // 10 s: cobre o primeiro F9 enquanto a pré-carga do modelo ainda termina (~11 s observados).
+    private const int PreBufferMaxBytes = 10 * 16000 * 2;
+
     private void OnPcm16(byte[] frame)
     {
         var provider = _provider;
@@ -480,7 +508,55 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
+        if (!_providerReady)
+        {
+            lock (_preBufferLock)
+            {
+                var total = _preBuffer.Sum(f => f.Length);
+                if (total + frame.Length <= PreBufferMaxBytes)
+                {
+                    _preBuffer.Add(frame);
+                }
+                else if (!_preBufferOverflowLogged)
+                {
+                    _preBufferOverflowLogged = true;
+                    Diagnostics.Log.Info(
+                        "Pré-buffer cheio (10 s): o restante do áudio enquanto o modelo carrega é descartado.");
+                }
+            }
+
+            return;
+        }
+
         _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
+    }
+
+    /// <summary>Libera o áudio acumulado antes de o provider ficar pronto, na ordem original.</summary>
+    private void DrainPreBuffer()
+    {
+        List<byte[]> pendentes;
+        lock (_preBufferLock)
+        {
+            pendentes = new List<byte[]>(_preBuffer);
+            _preBuffer.Clear();
+            _preBufferOverflowLogged = false;
+        }
+
+        var provider = _provider;
+        if (provider is null)
+        {
+            return;
+        }
+
+        foreach (var frame in pendentes)
+        {
+            _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
+        }
+
+        if (pendentes.Count > 0)
+        {
+            Diagnostics.Log.Info($"Pré-buffer liberado: {pendentes.Count} quadro(s) anteriores ao aquecimento.");
+        }
     }
 
     /// <summary>
