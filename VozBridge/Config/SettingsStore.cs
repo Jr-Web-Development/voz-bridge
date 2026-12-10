@@ -51,6 +51,13 @@ public sealed class SettingsStore
             }
 
             settings.Normalize();
+            // Migrações de Normalize (ex.: Herdr→herdr) ficam no disco já na leitura.
+            if (settings.NeedsSave)
+            {
+                settings.NeedsSave = false;
+                Save(settings);
+            }
+
             return settings;
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or IOException or NotSupportedException)
@@ -89,12 +96,8 @@ public sealed class SettingsStore
     {
         var settings = new AppSettings
         {
-            Terms = new List<string>
-            {
-                "Herder", "OMP", "Whisper.cpp", "Codex", "OpenAI", "GitHub", "PowerShell",
-                "terminal integrado", "API", "commit", "branch", "pull request", "Windows",
-                "prompt", "modelo", "transcrição",
-            },
+            // Instalação nova começa sem vocabulário pessoal: o usuário adiciona o que dita.
+            Terms = new List<string>(),
             Corrections = new List<CorrectionRule>(),
         };
 

@@ -52,7 +52,7 @@ public sealed class SettingsForm : Form
     };
     private readonly CheckBox _techPack = new()
     {
-        Text = "Aplicar pacote técnico automático (commit, webhook, branch, GitHub…)",
+        Text = "Aplicar pacote técnico embutido (18 regras fixas de programação)",
         AutoSize = true,
     };
     private readonly Label _wordsStatus = new();
@@ -500,6 +500,13 @@ public sealed class SettingsForm : Form
         layout.Controls.Add(_correctionsGrid, 0, 0);
 
         var bottom = new FlowLayoutPanel { AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.TopDown };
+        var origemPacote = new Label
+        {
+            AutoSize = true,
+            ForeColor = SystemColors.GrayText,
+            Text = "O pacote embutido é uma lista fixa no código do app (ex.: kamit→commit, Vebop→webhook, "
+                + "herder→herdr). É igual para todos os usuários: não lê seus dados, não usa a internet.",
+        };
         var hint = new Label
         {
             AutoSize = true,
@@ -518,6 +525,7 @@ public sealed class SettingsForm : Form
         var pacoteTecnico = new Button { Text = "Adicionar pacote de termos técnicos", AutoSize = true };
         pacoteTecnico.Click += (_, _) => AdicionarPacoteTecnico();
         bottom.Controls.Add(hint);
+        bottom.Controls.Add(origemPacote);
         bottom.Controls.Add(_techPack);
         bottom.Controls.Add(pacoteTecnico);
         bottom.Controls.Add(_autoApply);

@@ -72,6 +72,10 @@ public sealed class AppSettings
     /// o usuário desliga ao copiar as regras para Correções, onde elas ficam editáveis.
     /// </summary>
     public bool EnableTechPack { get; set; } = true;
+
+    /// <summary>Marcado quando <see cref="Normalize"/> alterou dados (migração) e vale regravar.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsSave { get; set; }
     public List<string> Terms { get; set; } = new();
     public List<CorrectionRule> Corrections { get; set; } = new();
     public Dictionary<string, ProviderConfig> Providers { get; set; } = new();
@@ -138,6 +142,7 @@ public sealed class AppSettings
                 if (regra.To.Trim().Equals("Herdr", StringComparison.OrdinalIgnoreCase))
                 {
                     regra.To = "herdr";
+                    NeedsSave = true;
                 }
             }
         }

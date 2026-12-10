@@ -48,6 +48,7 @@ public static class TestModes
             "--bench-whisper" => RunBenchWhisper(args, lines),
             "--test-tech-pack" => RunTestTechPack(args, lines),
             "--test-pack-button" => RunTestPackButton(args, lines),
+            "--test-suggestions" => RunTestSuggestions(args, lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -797,6 +798,31 @@ public static class TestModes
                  && !check.Checked
                  && daGrade.Count == esperado;
         return ok ? Pass : Fail;
+    }
+
+    /// <summary>
+    /// Mostra, para cada palavra fora do dicionário, qual seria a sugestão automática — e confirma
+    /// que saídas do pacote (branch, webhook, commit…) NÃO são sugeridas.
+    /// </summary>
+    private static int RunTestSuggestions(string[] args, List<string> lines)
+    {
+        var cfg = new SettingsStore(ReadOption(args, "--settings")).Load();
+        var texto = ReadOption(args, "--text") ?? "o branch do webhook e o commit";
+        var permitidas = new HashSet<string>(AllowedVocabulary.For(cfg), StringComparer.OrdinalIgnoreCase);
+        var desconhecidas = SpellingHints.UnknownWords(texto, permitidas);
+
+        Line(lines, $"  texto: {texto}");
+        Line(lines, "  fora do dicionário: " + (desconhecidas.Count == 0 ? "nenhuma" : string.Join(", ", desconhecidas)));
+        foreach (var palavra in desconhecidas)
+        {
+            var sugestao = palavra.Length >= 5 ? SpellingHints.SuggestClosest(palavra) : null;
+            Line(lines, $"    {palavra} -> {(sugestao is null ? "sem sugestão" : sugestao)}");
+        }
+
+        var tecnicosPreservados = new[] { "branch", "webhook", "commit" }
+            .All(t => !desconhecidas.Contains(t, StringComparer.OrdinalIgnoreCase));
+        Line(lines, $"  termos técnicos preservados: {tecnicosPreservados}");
+        return tecnicosPreservados ? Pass : Fail;
     }
 
     private static int RunBenchWhisper(string[] args, List<string> lines)

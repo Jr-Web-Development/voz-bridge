@@ -685,8 +685,7 @@ public sealed class DictationController : IAsyncDisposable
         return changed ? sb.ToString() : text;
     }
 
-    private IEnumerable<string> AllowedWords() =>
-        _settings.Corrections.Select(c => c.From).Concat(_settings.Terms).Concat(new[] { "VozBridge" });
+    private IEnumerable<string> AllowedWords() => AllowedVocabulary.For(_settings);
 
     /// <summary>
     /// Registra no log as palavras que não estão na lista pt-BR, para o usuário transformar em
