@@ -167,8 +167,9 @@ public sealed class TextInserter
 
     /// <summary>
     /// Devolve o conteúdo anterior do clipboard, mas só se ele existia e o clipboard ainda tem
-    /// exatamente o texto que inserimos. Null/vazio nunca chega ao Clipboard.SetText — foi o
-    /// ArgumentNullException que derrubou o app (callback de UI sem tratamento mata o processo).
+    /// exatamente o texto que inserimos. A guarda é IsNullOrEmpty de propósito: no WinForms
+    /// Clipboard.SetText("") também lança ArgumentNullException('text') — verificado em 2026-12-10 —
+    /// então string vazia passava pelo "is not null" do chamador e derrubava o app.
     /// </summary>
     internal static void RestoreClipboard(string? previousText, string insertedText)
     {
