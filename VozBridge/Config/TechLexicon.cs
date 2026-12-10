@@ -27,9 +27,24 @@ public static class TechLexicon
         new() { From = "yazybud", To = "EasyBudget" },
         new() { From = "paraket", To = "Parakeet" },
         new() { From = "herder", To = "Herdr" },
-        new() { From = "erd", To = "Herdr" },
     };
 
-    /// <summary>Aplica o pacote por cima das correções do usuário (uma passada cada).</summary>
-    public static string Apply(string text) => TextNormalizer.Apply(text, KnownMisrecognitions);
+    /// <summary>
+    /// Aplica o pacote, exceto as regras cujo "de" o usuário já definiu em Correções — a escolha
+    /// dele tem precedência (nada de sobrescrever em silêncio).
+    /// </summary>
+    public static string Apply(string text, IReadOnlyList<CorrectionRule>? userCorrections = null)
+    {
+        if (userCorrections is null || userCorrections.Count == 0)
+        {
+            return TextNormalizer.Apply(text, KnownMisrecognitions);
+        }
+
+        var doUsuario = new HashSet<string>(
+            userCorrections.Select(c => c.From.Trim()).Where(f => f.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+
+        var regras = KnownMisrecognitions.Where(r => !doUsuario.Contains(r.From)).ToList();
+        return TextNormalizer.Apply(text, regras);
+    }
 }

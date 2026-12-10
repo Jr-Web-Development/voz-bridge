@@ -719,6 +719,13 @@ public static class TestModes
         var depois = TechLexicon.Apply(texto);
         Line(lines, $"  antes:  {texto}");
         Line(lines, $"  depois: {depois}");
+
+        // precedência do usuário: regra própria para "kamit" não pode ser sobrescrita
+        var comUsuario = TechLexicon.Apply(texto, new List<CorrectionRule>
+        {
+            new() { From = "kamit", To = "commit-message" },
+        });
+        Line(lines, $"  com correção do usuário (kamit → commit-message): {comUsuario}");
         return Pass;
     }
 
