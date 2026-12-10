@@ -568,6 +568,14 @@ public sealed class DictationController : IAsyncDisposable
     private void HandleFinalText(string raw, DateTimeOffset recebidoEm = default)
     {
         var normalized = TextNormalizer.Apply(raw, _settings.Corrections).Trim();
+        // Pacote técnico fixo (termos em inglês que o modelo aportuguesa), aplicado sempre.
+        var comTecnicos = TechLexicon.Apply(normalized);
+        if (!string.Equals(comTecnicos, normalized, StringComparison.Ordinal))
+        {
+            Diagnostics.Log.Info("Pacote técnico aplicado na saída.");
+            normalized = comTecnicos;
+        }
+
         if (normalized.Length == 0)
         {
             return;

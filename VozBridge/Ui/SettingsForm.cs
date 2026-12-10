@@ -509,7 +509,10 @@ public sealed class SettingsForm : Form
             ? "Lista pt-BR instalada."
             : "Lista pt-BR ausente: o log não apontará palavras suspeitas.";
         _wordsDownload.Click += OnDownloadWords;
+        var pacoteTecnico = new Button { Text = "Adicionar pacote de termos técnicos", AutoSize = true };
+        pacoteTecnico.Click += (_, _) => AdicionarPacoteTecnico();
         bottom.Controls.Add(hint);
+        bottom.Controls.Add(pacoteTecnico);
         bottom.Controls.Add(_autoApply);
         bottom.Controls.Add(_wordsDownload);
         bottom.Controls.Add(_wordsStatus);
@@ -1115,6 +1118,33 @@ public sealed class SettingsForm : Form
         {
             _keyStatus.Text = $"Falha ao remover: {ex.Message}";
         }
+    }
+
+    /// <summary>
+    /// Insere as regras de <see cref="TechLexicon"/> na grade, sem duplicar as já existentes.
+    /// O usuário pode editar/remover depois — nada é aplicado sem passar por Salvar.
+    /// </summary>
+    private void AdicionarPacoteTecnico()
+    {
+        var existentes = new HashSet<string>(
+            _correctionsGrid.Rows.Cast<DataGridViewRow>()
+                .Select(r => (r.Cells[0].Value as string ?? "").Trim())
+                .Where(v => v.Length > 0),
+            StringComparer.OrdinalIgnoreCase);
+
+        var adicionadas = 0;
+        foreach (var regra in TechLexicon.KnownMisrecognitions)
+        {
+            if (existentes.Add(regra.From))
+            {
+                _correctionsGrid.Rows.Add(regra.From, regra.To);
+                adicionadas++;
+            }
+        }
+
+        _wordsStatus.Text = adicionadas > 0
+            ? $"{adicionadas} regra(s) adicionada(s). Clique em Salvar para aplicar."
+            : "Todas as regras do pacote já estão na lista.";
     }
 
     private List<CorrectionRule> ReadCorrections()

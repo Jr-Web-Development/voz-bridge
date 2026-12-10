@@ -46,6 +46,7 @@ public static class TestModes
             "--test-exit" => RunTestExit(lines),
             "--test-model-path" => RunTestModelPath(args, lines),
             "--bench-whisper" => RunBenchWhisper(args, lines),
+            "--test-tech-pack" => RunTestTechPack(args, lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -710,6 +711,17 @@ public static class TestModes
     /// Decodifica um WAV com Whisper (sherpa-onnx) para comparar com o Parakeet no mesmo áudio:
     /// mesmo texto esperado, tempo de decode e idioma forçado (pt).
     /// </summary>
+    /// <summary>Mostra o efeito do pacote técnico em um texto (sem passar pelo microfone).</summary>
+    private static int RunTestTechPack(string[] args, List<string> lines)
+    {
+        var texto = ReadOption(args, "--text")
+                    ?? "Preciso fazer o kamit no brennt principal e abrir um pula request.";
+        var depois = TechLexicon.Apply(texto);
+        Line(lines, $"  antes:  {texto}");
+        Line(lines, $"  depois: {depois}");
+        return Pass;
+    }
+
     private static int RunBenchWhisper(string[] args, List<string> lines)
     {
         var dir = ReadOption(args, "--dir");
