@@ -147,6 +147,34 @@ public sealed class AppSettings
             }
         }
 
+        // Vocabulário antigo trazia "Herder" (grafia errada do app); o nome correto é "herdr".
+        if (Terms is { Count: > 0 })
+        {
+            var normalizados = new List<string>(Terms.Count);
+            foreach (var termo in Terms)
+            {
+                var limpo = (termo ?? "").Trim();
+                if (limpo.Length == 0)
+                {
+                    continue;
+                }
+
+                if (limpo.Equals("Herder", StringComparison.OrdinalIgnoreCase) ||
+                    limpo.Equals("Herdr", StringComparison.OrdinalIgnoreCase))
+                {
+                    limpo = "herdr";
+                    NeedsSave = true;
+                }
+
+                if (!normalizados.Contains(limpo, StringComparer.OrdinalIgnoreCase))
+                {
+                    normalizados.Add(limpo);
+                }
+            }
+
+            Terms = normalizados;
+        }
+
         PendingWords ??= new Dictionary<string, int>();
         // Comparação sem caixa: "you" e "You" eram gravados como entradas paralelas.
         var pendentes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
