@@ -49,6 +49,7 @@ public static class TestModes
             "--test-tech-pack" => RunTestTechPack(args, lines),
             "--test-pack-button" => RunTestPackButton(args, lines),
             "--test-suggestions" => RunTestSuggestions(args, lines),
+            "--test-clipboard-restore" => RunTestClipboardRestore(lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -823,6 +824,66 @@ public static class TestModes
             .All(t => !desconhecidas.Contains(t, StringComparer.OrdinalIgnoreCase));
         Line(lines, $"  termos técnicos preservados: {tecnicosPreservados}");
         return tecnicosPreservados ? Pass : Fail;
+    }
+
+    /// <summary>
+    /// Regressão do crash ArgumentNullException('text') no restore do clipboard: null/vazio não
+    /// podem chegar ao Clipboard.SetText, e um valor válido deve ser devolvido.
+    /// </summary>
+    private static int RunTestClipboardRestore(List<string> lines)
+    {
+        string? original = null;
+        try
+        {
+            if (Clipboard.ContainsText())
+            {
+                original = Clipboard.GetText();
+            }
+        }
+        catch (Exception ex)
+        {
+            Line(lines, $"  SKIP: clipboard indisponível ({ex.GetType().Name})");
+            return Skip;
+        }
+
+        var ok = true;
+        try
+        {
+            Clipboard.SetText("texto-inserido");
+            VozBridge.Insertion.TextInserter.RestoreClipboard(null, "texto-inserido");
+            var ficou = Clipboard.GetText();
+            ok &= ficou == "texto-inserido";
+            Line(lines, $"  null não mexe no clipboard: {ficou == "texto-inserido"}");
+
+            VozBridge.Insertion.TextInserter.RestoreClipboard("", "texto-inserido");
+            ok &= Clipboard.GetText() == "texto-inserido";
+            Line(lines, $"  vazio não mexe no clipboard: {Clipboard.GetText() == "texto-inserido"}");
+
+            VozBridge.Insertion.TextInserter.RestoreClipboard("original", "texto-inserido");
+            ok &= Clipboard.GetText() == "original";
+            Line(lines, $"  valor anterior restaurado: {Clipboard.GetText() == "original"}");
+        }
+        catch (Exception ex)
+        {
+            ok = false;
+            Line(lines, $"  FAIL: exceção {ex.GetType().Name}: {ex.Message}");
+        }
+        finally
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(original))
+                {
+                    Clipboard.SetText(original);
+                }
+            }
+            catch
+            {
+                // sem drama: o teste já terminou
+            }
+        }
+
+        return ok ? Pass : Fail;
     }
 
     private static int RunBenchWhisper(string[] args, List<string> lines)

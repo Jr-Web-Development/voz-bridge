@@ -23,12 +23,19 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var isNew);
         if (!isNew)
         {
+            Log.Info("Segunda instância bloqueada pelo mutex de instância única; encerrando.");
             return 0;
         }
 
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+
+        // Exceção em callback de UI sem tratamento encerra o processo (foi o que fechou o app).
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => Log.Error("Exceção na thread de UI", e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Error("Exceção não tratada", e.ExceptionObject as Exception);
 
         try
         {

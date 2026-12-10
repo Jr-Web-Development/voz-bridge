@@ -158,28 +158,44 @@ public sealed class TextInserter
         return false;
     }
 
-    private void ScheduleClipboardRestore(string previousText, string insertedText)
+    private void ScheduleClipboardRestore(string? previousText, string insertedText)
     {
         _ = Task.Delay(ClipboardRestoreDelayMs).ContinueWith(
-            _ =>
-            {
-                void Restore()
-                {
-                    try
-                    {
-                        if (Clipboard.ContainsText() && Clipboard.GetText() == insertedText)
-                        {
-                            Clipboard.SetText(previousText);
-                        }
-                    }
-                    catch (Exception ex) when (ex is ExternalException or ThreadStateException)
-                    {
-                        Diagnostics.Log.Error("Falha ao restaurar clipboard", ex);
-                    }
-                }
-
-                _dispatcher.Post(Restore);
-            },
+            _ => _dispatcher.Post(() => RestoreClipboard(previousText, insertedText)),
             TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// Devolve o conteúdo anterior do clipboard, mas só se ele existia e o clipboard ainda tem
+    /// exatamente o texto que inserimos. Null/vazio nunca chega ao Clipboard.SetText — foi o
+    /// ArgumentNullException que derrubou o app (callback de UI sem tratamento mata o processo).
+    /// </summary>
+    internal static void RestoreClipboard(string? previousText, string insertedText)
+    {
+        if (string.IsNullOrEmpty(previousText))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!Clipboard.ContainsText())
+            {
+                return;
+            }
+
+            var atual = Clipboard.GetText() ?? string.Empty;
+            if (atual.TrimEnd('\r', '\n') != insertedText.TrimEnd('\r', '\n'))
+            {
+                return;
+            }
+
+            Clipboard.SetText(previousText);
+        }
+        catch (Exception ex)
+        {
+            // Nenhuma falha de clipboard pode escapar: perder o "restore" é aceitável, cair não.
+            Diagnostics.Log.Error("Falha ao restaurar clipboard", ex);
+        }
     }
 }
