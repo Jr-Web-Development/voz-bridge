@@ -47,6 +47,7 @@ public static class TestModes
             "--test-model-path" => RunTestModelPath(args, lines),
             "--bench-whisper" => RunBenchWhisper(args, lines),
             "--test-tech-pack" => RunTestTechPack(args, lines),
+            "--test-pack-button" => RunTestPackButton(args, lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -727,7 +728,7 @@ public static class TestModes
         });
         Line(lines, $"  com correção do usuário (kamit → commit-message): {comUsuario}");
         // Caminho real: mesma ordem do controller (Correções do usuário -> pacote, se ligado).
-        var cfg = new SettingsStore().Load();
+        var cfg = new SettingsStore(ReadOption(args, "--settings")).Load();
         var efetivo = TextNormalizer.Apply(texto, cfg.Corrections).Trim();
         if (cfg.EnableTechPack)
         {
@@ -737,6 +738,65 @@ public static class TestModes
         Line(lines, $"  EnableTechPack (settings.json) = {cfg.EnableTechPack}");
         Line(lines, $"  saída efetiva pelo fluxo real: {efetivo}");
         return Pass;
+    }
+
+    /// <summary>
+    /// Clica o botão "Adicionar pacote de termos técnicos" na SettingsForm real (via reflexão) e
+    /// relata quantas regras entraram, se duplicou as já existentes e o estado do checkbox.
+    /// </summary>
+    private static int RunTestPackButton(string[] args, List<string> lines)
+    {
+        var settings = new AppSettings();
+        settings.Normalize();
+        settings.Corrections = new List<CorrectionRule>
+        {
+            new() { From = "comit", To = "commit" },
+            new() { From = "deploye", To = "deploy" },
+            new() { From = "vebhok", To = "webhook" },
+        };
+        settings.EnableTechPack = true;
+
+        using var form = new VozBridge.Ui.SettingsForm(settings, _ => (true, null));
+        var metodo = typeof(VozBridge.Ui.SettingsForm)
+            .GetMethod("AdicionarPacoteTecnico", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        if (metodo is null)
+        {
+            Line(lines, "  FAIL: método AdicionarPacoteTecnico não encontrado");
+            return Fail;
+        }
+
+        var grid = (DataGridView?)typeof(VozBridge.Ui.SettingsForm)
+            .GetField("_correctionsGrid", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.GetValue(form);
+        var check = (CheckBox?)typeof(VozBridge.Ui.SettingsForm)
+            .GetField("_techPack", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.GetValue(form);
+        if (grid is null || check is null)
+        {
+            Line(lines, "  FAIL: controles não encontrados");
+            return Fail;
+        }
+
+        metodo.Invoke(form, null);
+
+        var daGrade = grid.Rows.Cast<DataGridViewRow>()
+            .Select(r => (r.Cells[0].Value as string ?? "").Trim())
+            .Where(v => v.Length > 0)
+            .ToList();
+        var duplicadas = daGrade.GroupBy(v => v, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList();
+
+        var jaTinha = new[] { "comit", "deploye", "vebhok" };
+        var sobrepostas = TechLexicon.KnownMisrecognitions.Count(r => jaTinha.Contains(r.From, StringComparer.OrdinalIgnoreCase));
+        var esperado = 3 + TechLexicon.KnownMisrecognitions.Count - sobrepostas;
+        Line(lines, $"  regras na grade: {daGrade.Count} (esperado {esperado}: 3 do usuário + {TechLexicon.KnownMisrecognitions.Count} do pacote - {sobrepostas} já existentes)");
+        Line(lines, "  duplicadas: " + (duplicadas.Count == 0 ? "nenhuma" : string.Join(", ", duplicadas.Select(g => g.Key))));
+        Line(lines, $"  checkbox do pacote automático: {(check.Checked ? "LIGADO" : "desligado (esperado)")}");
+        Line(lines, $"  'comit' presente uma vez: {daGrade.Count(v => v.Equals("comit", StringComparison.OrdinalIgnoreCase)) == 1}");
+
+        var ok = duplicadas.Count == 0
+                 && !check.Checked
+                 && daGrade.Count == esperado;
+        return ok ? Pass : Fail;
     }
 
     private static int RunBenchWhisper(string[] args, List<string> lines)

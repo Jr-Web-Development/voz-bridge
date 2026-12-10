@@ -273,6 +273,12 @@ Exemplo real (erros medidos nos testes com o Parakeet, já cadastrados nesta ins
 `Vebup/Vebok/Veboq/Vibok → webhook`, `Camit/Kamid/Kamita → commit`, `Nilmaros/Nómarus → números`.
 São regras de palavra inteira: `Erdogan`, `vebupzinho` e `Camitinho` **não** são alterados (verificado).
 
+> **Pacote automático x regras manuais:** o checkbox *Aplicar pacote técnico automático* cobre só a
+> lista embutida (`kamit/camita/comit → commit`, `Vebop/VBOP → webhook`, `herder → herdr`, `Jithab →
+> GitHub`, `diploid → deploy`, `yaze budget → EasyBudget`…). Casos como `Erd → herdr` são **regras
+> suas**, editáveis na grade; ao clicar *Adicionar pacote de termos técnicos* o automático é desligado
+> e a grade passa a valer sozinha.
+
 Exemplo prático: se o modelo escreve sempre “céu” quando você diz “seu” em uma frase técnica,
 cadastre `céu → seu` em Correções; se aparecem nomes próprios errados, cadastre-os no Vocabulário
 (em provedor de nuvem) e a taxa de acerto sobe.

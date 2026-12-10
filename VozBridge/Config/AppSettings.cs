@@ -129,12 +129,34 @@ public sealed class AppSettings
             .Select(c => new CorrectionRule { From = c.From.Trim(), To = c.To?.Trim() ?? "" })
             .ToList();
 
+        // Nome correto da ferramenta é minúsculo: regras antigas do usuário que apontavam para
+        // "Herdr" (grafia errada) passam a apontar para "herdr".
+        if (Corrections is { Count: > 0 })
+        {
+            foreach (var regra in Corrections)
+            {
+                if (regra.To.Trim().Equals("Herdr", StringComparison.OrdinalIgnoreCase))
+                {
+                    regra.To = "herdr";
+                }
+            }
+        }
+
         PendingWords ??= new Dictionary<string, int>();
-        PendingWords = PendingWords
-            .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Key.Length <= 60 && kv.Value > 0)
+        // Comparação sem caixa: "you" e "You" eram gravados como entradas paralelas.
+        var pendentes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in PendingWords
+                     .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Key.Length <= 60 && kv.Value > 0)
+                     .OrderByDescending(kv => kv.Value))
+        {
+            var chave = kv.Key.Trim();
+            pendentes[chave] = pendentes.TryGetValue(chave, out var soma) ? Math.Max(soma, kv.Value) : kv.Value;
+        }
+
+        PendingWords = pendentes
             .OrderByDescending(kv => kv.Value)
             .Take(200)
-            .ToDictionary(kv => kv.Key.Trim(), kv => kv.Value);
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
 
         Providers ??= new Dictionary<string, ProviderConfig>();
         // Presets removidos (xai streaming, Vosk) não ficam no arquivo.
