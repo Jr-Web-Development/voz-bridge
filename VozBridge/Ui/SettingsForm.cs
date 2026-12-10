@@ -52,7 +52,7 @@ public sealed class SettingsForm : Form
     };
     private readonly CheckBox _techPack = new()
     {
-        Text = "Aplicar pacote técnico embutido (18 regras fixas de programação)",
+        Text = $"Aplicar pacote técnico embutido ({TechLexicon.KnownMisrecognitions.Count} regras fixas de programação)",
         AutoSize = true,
     };
     private readonly Label _wordsStatus = new();
