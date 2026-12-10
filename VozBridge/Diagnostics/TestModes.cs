@@ -50,6 +50,7 @@ public static class TestModes
             "--test-pack-button" => RunTestPackButton(args, lines),
             "--test-suggestions" => RunTestSuggestions(args, lines),
             "--test-clipboard-restore" => RunTestClipboardRestore(lines),
+            "--test-split" => RunTestSplit(lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -883,6 +884,52 @@ public static class TestModes
             }
         }
 
+        return ok ? Pass : Fail;
+    }
+
+    /// <summary>
+    /// Prova que fala contínua longa é cortada em segmentos ≤ 8 s nos pontos de silêncio, para o
+    /// decode não virar um bloco de vários segundos e travar a frase seguinte na fila.
+    /// </summary>
+    private static int RunTestSplit(List<string> lines)
+    {
+        const int taxa = 16000;
+        const int maxMs = 8000;
+
+        // 20 s de "fala" (senoide) com pausas de 200 ms em 7 s e 14 s
+        var amostras = new float[taxa * 20];
+        for (var i = 0; i < amostras.Length; i++)
+        {
+            amostras[i] = (float)(0.3 * Math.Sin(2 * Math.PI * 220 * i / taxa));
+        }
+
+        foreach (var pausaMs in new[] { 7000, 14000 })
+        {
+            var inicio = pausaMs * taxa / 1000;
+            var fim = inicio + 200 * taxa / 1000;
+            for (var i = inicio; i < fim && i < amostras.Length; i++)
+            {
+                amostras[i] = 0f;
+            }
+        }
+
+        var partes = VozBridge.Stt.SherpaLocalProvider.SplitLong(amostras, maxMs, taxa);
+        var duracoes = partes.Select(p => p.Length * 1000 / taxa).ToList();
+        var cortes = new List<int>();
+        var acumulado = 0;
+        foreach (var parte in partes)
+        {
+            acumulado += parte.Length;
+            cortes.Add(acumulado * 1000 / taxa);
+        }
+
+        Line(lines, $"  partes: {partes.Count} ({string.Join(", ", duracoes.Select(d => d + " ms"))})");
+        Line(lines, $"  cortes em: {string.Join(", ", cortes.Take(cortes.Count - 1).Select(c => c + " ms"))}");
+        Line(lines, $"  todos <= {maxMs} ms: {duracoes.All(d => d <= maxMs)}");
+        Line(lines, "  (pausas plantadas em 7000 ms e 14000 ms)");
+
+        var ok = duracoes.All(d => d <= maxMs)
+                 && cortes.Take(cortes.Count - 1).All(c => Math.Abs(c - 7000) <= 3200 || Math.Abs(c - 14000) <= 3200);
         return ok ? Pass : Fail;
     }
 

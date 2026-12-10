@@ -17,7 +17,18 @@ public sealed class SherpaLocalProvider : ISttProvider
     internal const string JoinerFile = "parakeet-join.onnx";
     internal const string TokensFile = "parakeet-tokens.txt";
 
-    private const int MaxUtteranceMs = 60_000;
+    /// <summary>
+    /// Teto por segmento enviado ao decode. Acima disso o custo cresce e a frase seguinte fica
+    /// esperando na fila (o recognizer é serializado); fala contínua é cortada no ponto mais
+    /// silencioso próximo do teto.
+    /// </summary>
+    private const int MaxUtteranceMs = 8_000;
+
+    /// <summary>Janela (antes do teto) onde procuramos o ponto de corte mais silencioso.</summary>
+    private const int SplitWindowMs = 3_000;
+
+    /// <summary>Granularidade do corte: 100 ms.</summary>
+    private const int SplitBlockMs = 100;
 
     /// <summary>Silêncio final descartado no envio: o endpointing guarda ~600 ms, só 150 úteis.</summary>
     private const int TailKeepMs = 150;
@@ -331,17 +342,71 @@ public sealed class SherpaLocalProvider : ISttProvider
     /// <summary>Enfileira um segmento de fala já cortado (VAD) ou uma utterance fechada por RMS.</summary>
     private void EnqueueUtterance(float[] samples, DateTimeOffset speechEndedAt)
     {
-        var audioMs = samples.Length * 1000 / MicrophoneCapture.SampleRate;
-        if (_utterances.Writer.TryWrite((samples, speechEndedAt, audioMs)))
+        var partes = SplitLong(samples, MaxUtteranceMs, MicrophoneCapture.SampleRate);
+        for (var i = 0; i < partes.Count; i++)
         {
+            // Cada parte é uma frase para efeito de pareamento: Started/Ended em pares.
+            if (i > 0)
+            {
+                UtteranceStarted?.Invoke();
+            }
+
+            var audioMs = partes[i].Length * 1000 / MicrophoneCapture.SampleRate;
+            if (!_utterances.Writer.TryWrite((partes[i], speechEndedAt, audioMs)))
+            {
+                Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
+            }
+
             // Só anuncia o fim quando a frase realmente entrou na fila: o pareamento de alvo
             // (uma janela por frase) depende de 1 Started -> 1 Ended -> 1 FinalText.
             UtteranceEnded?.Invoke();
         }
-        else
+    }
+
+    /// <summary>
+    /// Divide áudio acima de <paramref name="maxMs"/> no bloco de 100 ms mais silencioso dentro da
+    /// janela de <see cref="SplitWindowMs"/> que antecede o teto — corte no silêncio não come palavra.
+    /// </summary>
+    internal static List<float[]> SplitLong(float[] samples, int maxMs, int sampleRate)
+    {
+        var resultado = new List<float[]>();
+        var restante = samples;
+        var amostrasPorMs = sampleRate / 1000.0;
+        var maxAmostras = (int)(maxMs * amostrasPorMs);
+
+        while (restante.Length > maxAmostras)
         {
-            Error?.Invoke(new SttError("Fila do Parakeet cheia: uma frase foi descartada.", false));
+            var bloco = Math.Max(1, (int)(SplitBlockMs * amostrasPorMs));
+            var janelaInicio = Math.Max(bloco, maxAmostras - (int)(SplitWindowMs * amostrasPorMs));
+            var melhorInicio = maxAmostras - bloco;
+            var melhorEnergia = double.MaxValue;
+
+            for (var inicio = janelaInicio; inicio + bloco <= maxAmostras; inicio += bloco)
+            {
+                double soma = 0;
+                for (var i = inicio; i < inicio + bloco; i++)
+                {
+                    soma += (double)restante[i] * restante[i];
+                }
+
+                if (soma < melhorEnergia)
+                {
+                    melhorEnergia = soma;
+                    melhorInicio = inicio;
+                }
+            }
+
+            var corte = melhorInicio + bloco / 2;
+            resultado.Add(restante[..corte]);
+            restante = restante[corte..];
         }
+
+        if (restante.Length > 0)
+        {
+            resultado.Add(restante);
+        }
+
+        return resultado;
     }
 
     private void FeedVad(ReadOnlySpan<short> samples)
