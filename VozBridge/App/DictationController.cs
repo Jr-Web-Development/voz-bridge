@@ -394,9 +394,28 @@ public sealed class DictationController : IAsyncDisposable
         {
             _ultimoAlvo = valido;
 
+            // Modo fixo: o alvo NÃO muda com o foco e o microfone nunca é fechado/reaberto —
+            // reabrir o dispositivo a cada troca de janela era a origem das travadas. Sem return:
+            // o fluxo segue até a auto-colagem da fila no fim do método.
+            if (IsDictating && _settings.FixedTargetWindow)
+            {
+                if (_micPausadoPorFoco)
+                {
+                    try
+                    {
+                        _mic.Start();
+                        _micPausadoPorFoco = false;
+                        Diagnostics.Log.Info("Escuta retomada (modo janela fixa).");
+                    }
+                    catch (Exception ex)
+                    {
+                        Diagnostics.Log.Error("Falha ao retomar o microfone", ex);
+                    }
+                }
+            }
             // Ditando: o alvo acompanha a janela em foco. Se você muda para outra janela de texto,
             // a próxima fala já vai para ela (antes o texto voltava para a janela original).
-            if (IsDictating)
+            else if (IsDictating)
             {
                 if (_target?.Hwnd != valido.Hwnd)
                 {
@@ -419,7 +438,7 @@ public sealed class DictationController : IAsyncDisposable
                 }
             }
         }
-        else if (IsDictating && !_micPausadoPorFoco)
+        else if (IsDictating && !_micPausadoPorFoco && !_settings.FixedTargetWindow)
         {
             // Foco foi para a barra de tarefas/desktop/nosso app: fecha o microfone, mantendo a
             // sessão de STT viva (nenhum provider é reiniciado).
@@ -565,7 +584,9 @@ public sealed class DictationController : IAsyncDisposable
     /// </summary>
     private void OnUtteranceStarted()
     {
-        _alvoIniciadoFrase = _target ?? _ultimoAlvo;
+        // Modo fixo: a frase pertence à janela em que o ditado foi ativado, mesmo que o foco
+        // tenha mudado no meio.
+        _alvoIniciadoFrase = _settings.FixedTargetWindow ? _target : _target ?? _ultimoAlvo;
     }
 
     /// <summary>A frase foi fechada e enfileirada: o alvo dela entra na fila de pareamento.</summary>
@@ -664,7 +685,7 @@ public sealed class DictationController : IAsyncDisposable
             SetState(DictationState.Active);
         }
 
-        var target = ProximoAlvoDeFrase() ?? _target;
+        var target = _settings.FixedTargetWindow ? _target : ProximoAlvoDeFrase() ?? _target;
         if (target is null)
         {
             return;

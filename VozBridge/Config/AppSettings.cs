@@ -73,6 +73,13 @@ public sealed class AppSettings
     /// </summary>
     public bool EnableTechPack { get; set; } = true;
 
+    /// <summary>
+    /// Janela fixa: todo o texto vai para a janela onde o ditado foi ativado (F9), sem trocar de
+    /// alvo nem pausar o microfone ao mudar de janela. Ligado por padrão — trocar de alvo por frase
+    /// deixava a captura instável.
+    /// </summary>
+    public bool FixedTargetWindow { get; set; } = true;
+
     /// <summary>Marcado quando <see cref="Normalize"/> alterou dados (migração) e vale regravar.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NeedsSave { get; set; }
@@ -106,6 +113,7 @@ public sealed class AppSettings
         PendingWords = new Dictionary<string, int>(PendingWords),
         AutoApplySuggestions = AutoApplySuggestions,
         EnableTechPack = EnableTechPack,
+        FixedTargetWindow = FixedTargetWindow,
         Terms = Terms.ToList(),
         Corrections = Corrections.Select(c => c.Clone()).ToList(),
         Providers = Providers.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),

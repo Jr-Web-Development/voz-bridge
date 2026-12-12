@@ -366,6 +366,7 @@ Marca-da-Web não muda nada (o arquivo só tem o stream `:$DATA`). Consequência
 | `--test-connection --provider opencode` | **SKIP** (exit 2): HTTP 401 sem chave |
 | `--test-connection --provider openrouter` | formato multipart corrigido e revalidado; resposta final 403 por limite da própria chave (`$0.00 de $0.00`) |
 | `--test-connection --provider nvidia` | HTTP 403 “Authorization failed” (o mesmo com `curl`; credencial/endpoint, não o app) |
+| Janela fixa (padrão): destino = janela do F9; microfone não fecha ao trocar de janela | implementado |
 | `--test-mic`, `--test-paste`, smoke da bandeja/F9/herdr | **bloqueado**: exigem executar o binário no Windows |
 | Fallback WASAPI do microfone | **só compilação**: caminho usado quando o MME não enumera; não executado aqui |
 

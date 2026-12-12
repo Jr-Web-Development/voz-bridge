@@ -46,6 +46,10 @@ Se a janela do assistente não aparecer, abra o menu da bandeja → **Configura�
 
 ### O microfone só capta com janela em foco
 
+> **Modo padrão hoje: janela fixa.** O destino é a janela em que você apertou F9 e **não muda** se
+> você trocar de janela; o microfone também não é fechado/reaberto. Para voltar ao comportamento
+> por frase, desmarque *Fixar janela* em **Configurações → Geral**.
+
 - Enquanto uma **janela de texto** está em foco, o app capta.
 - Ao **clicar** na barra de tarefas, no desktop ou em um app sem destino, o microfone é **fechado**
   (a sessão de reconhecimento continua viva; só o áudio para).

@@ -50,6 +50,11 @@ public sealed class SettingsForm : Form
         Text = "Aplicar sugestões automaticamente (só erros de 1 letra, ≥5 letras)",
         AutoSize = true,
     };
+    private readonly CheckBox _janelaFixa = new()
+    {
+        Text = "Fixar janela: todo o texto vai para a janela onde o ditado foi ativado (recomendado)",
+        AutoSize = true,
+    };
     private readonly CheckBox _techPack = new()
     {
         Text = $"Aplicar pacote técnico embutido ({TechLexicon.KnownMisrecognitions.Count} regras fixas de programação)",
@@ -152,6 +157,11 @@ public sealed class SettingsForm : Form
         _pasteChord.Width = 160;
         AddRow(table, "Tecla de colagem", _pasteChord);
         AddHint(table, "Em terminais que ignoram Ctrl+V, use Ctrl+Shift+V.");
+
+        _janelaFixa.Checked = _working.FixedTargetWindow;
+        AddRow(table, "Janela de destino", _janelaFixa);
+        AddHint(table, "Ligado: o alvo é fixado no F9 e o microfone nunca é fechado ao trocar de "
+                     + "janela. Desligado: cada frase vai para a janela que estiver em foco.");
 
         _endpointing.Minimum = AppSettings.MinEndpointingMs;
         _endpointing.Maximum = AppSettings.MaxEndpointingMs;
@@ -1066,6 +1076,7 @@ public sealed class SettingsForm : Form
         _working.Terms = _termList.Items.Cast<string>().ToList();
         _working.AutoApplySuggestions = _autoApply.Checked;
         _working.EnableTechPack = _techPack.Checked;
+        _working.FixedTargetWindow = _janelaFixa.Checked;
         _working.Corrections = ReadCorrections();
         _working.Normalize();
 
