@@ -49,7 +49,8 @@ public sealed class TrayApplicationContext : ApplicationContext
         Diagnostics.Log.Info(
             $"Configuração carregada: {_settings.Corrections.Count} correção(ões), "
             + $"{_settings.Terms.Count} termo(s) de vocabulário, endpointing={_settings.EndpointingMs} ms, "
-            + $"limiar de fala={_settings.SpeechThreshold}.");
+            + $"limiar de fala={_settings.SpeechThreshold}, "
+            + (_settings.FixedTargetWindow ? "janela fixa (destino travado no F9)." : "janela acompanha o foco (por frase)."));
 
         // Criado na thread principal, antes de o loop de mensagens existir.
         _dispatcher = new UiDispatcher();

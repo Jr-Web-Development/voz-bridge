@@ -44,20 +44,23 @@ Se a janela do assistente não aparecer, abra o menu da bandeja → **Configura�
 
 **Regras de segurança do app:** nunca envia Enter, nunca executa comandos e nunca grava áudio em disco.
 
-### O microfone só capta com janela em foco
+### Janela de destino: fixa (padrão)
 
-> **Modo padrão hoje: janela fixa.** O destino é a janela em que você apertou F9 e **não muda** se
-> você trocar de janela; o microfone também não é fechado/reaberto. Para voltar ao comportamento
-> por frase, desmarque *Fixar janela* em **Configurações → Geral**.
+O destino é decidido **no F9**: a janela que está em foco naquele momento. Enquanto o ditado estiver
+ligado, é para lá que vai **todo** o texto.
 
-- Enquanto uma **janela de texto** está em foco, o app capta.
-- Ao **clicar** na barra de tarefas, no desktop ou em um app sem destino, o microfone é **fechado**
-  (a sessão de reconhecimento continua viva; só o áudio para).
-- Ao voltar para uma janela, a captura **retoma** automaticamente.
-- **Nada é misturado:** cada frase é entregue à janela onde a fala **começou**. Se você trocar de
-  aplicativo no meio de uma frase, o texto dela ainda entra na janela de origem; a frase seguinte já
-  entra na nova.
+- Trocar de janela **não muda o destino** e **não fecha o microfone** — a captura continua, sem
+  fechar/reabrir o dispositivo de áudio (é isso que evita as travadas).
+- Com outra janela em foco, o texto transcrito vai para a **fila em memória**; ao voltar para a janela
+  de destino, ele é colado automaticamente. O menu da bandeja → **“Colar pendente na janela ativa”**
+  força a colagem.
+- Clicar na barra de tarefas, no desktop ou em um app sem destino não interrompe nada; só coloca o
+  texto na fila.
 - Mover o ponteiro do mouse não muda nada: o critério é o **foco da janela**, não a posição do cursor.
+
+Para o comportamento **frase a frase** (cada fala vai para a janela que estiver em foco, pausando a
+captura quando não houver janela de texto), desmarque **Configurações → Geral → “Fixar janela”** —
+é o único ajuste que muda esse comportamento.
 
 ### Se você trocar de janela no meio
 
