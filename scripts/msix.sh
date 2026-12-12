@@ -117,6 +117,11 @@ if ($ExpectedVersion -and -not $id.Contains($esperado)) {
   throw "versao do pacote nao confere com o csproj: esperado $ExpectedVersion em $id"
 }
 Write-Output ("identidade ok: " + $id)
+$alvo = (Select-String -Path (Join-Path $chk "AppxManifest.xml") -Pattern "<TargetDeviceFamily").Line
+if ($alvo -notmatch 'MinVersion="10\.0\.17763\.0"') {
+  throw ("MinVersion corrompido (esperado 10.0.17763.0): " + $alvo.Trim())
+}
+Write-Output ("alvo ok: " + $alvo.Trim())
 $dll = Join-Path $chk "VozBridge.dll"
 $got = (Get-FileHash $dll -Algorithm SHA256).Hash
 if ($got -ne $ExpectedDll.ToUpper()) { throw "pacote carrega outro binario: $got != $ExpectedDll" }

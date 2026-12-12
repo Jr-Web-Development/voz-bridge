@@ -25,10 +25,11 @@ código, chat e o terminal. Nada de Enter automático e nada de comandos executa
 - Sugestões para palavras fora do dicionário, com aplicação opcional.
 
 **Como funciona no uso**
-- Captura só com outra janela em foco: ao clicar na barra de tarefas, no desktop ou no próprio
-  VozBridge, o microfone é fechado e volta assim que você retorna a uma janela.
-- Cada frase vai para a janela em que você começou a falar — se trocar de aplicativo no meio da
-  fala, o texto daquela frase continua indo para a janela de origem.
+- Janela de destino fixa: o texto vai para a janela que estava em foco quando você apertou F9 e
+  continua indo para ela até desligar o ditado.
+- Trocar de janela não interrompe a captura: o microfone não é fechado nem reaberto; o texto fica
+  na fila e entra quando você volta para a janela de destino.
+- Quem preferir o modo "cada frase na janela em foco" desmarca **Fixar janela** em Configurações.
 - Reconhecimento em CPU, sem placa de vídeo dedicada.
 - Detecta o fim da fala automaticamente (Silero VAD), sem precisar apertar nada entre frases.
 - Fila inteligente: se a janela de destino não estiver ativa, o texto entra quando você voltar.
