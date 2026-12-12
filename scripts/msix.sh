@@ -41,7 +41,17 @@ if [ -n "$IDENTITY" ] || [ -n "$PUBLISHER" ]; then
   [ -n "$IDENTITY" ] && sed -i "s|Name=\"VozBridge[^\"]*\"|Name=\"$IDENTITY\"|" "$STAGE/AppxManifest.xml"
   [ -n "$PUBLISHER" ] && sed -i "s|Publisher=\"[^\"]*\"|Publisher=\"$PUBLISHER\"|" "$STAGE/AppxManifest.xml"
 fi
-echo "   identity=${IDENTITY:-<placeholder>} publisher=${PUBLISHER:-<placeholder>}"
+# versão do pacote vem do csproj (a Store exige incremento a cada envio)
+CSPROJ_VERSION="$(grep -oP '(?<=<Version>)[^<]+' "$ROOT/VozBridge/VozBridge.csproj" | head -1)"
+if [ -n "$CSPROJ_VERSION" ]; then
+  [[ "$CSPROJ_VERSION" != *.*.*.* ]] && CSPROJ_VERSION="${CSPROJ_VERSION}.0"
+  # ancora na linha <Identity>: um sed solto em Version="..." também atingiria MinVersion/MaxVersionTested
+  sed -i -E "s|(<Identity[^>]*Version=\")[^\"]*\"|\1$CSPROJ_VERSION\"|" "$STAGE/AppxManifest.xml"
+  if ! grep -q "<Identity[^>]*Version=\"$CSPROJ_VERSION\"" "$STAGE/AppxManifest.xml"; then
+    echo "ERRO: versão $CSPROJ_VERSION não aplicada na Identity"; exit 1
+  fi
+fi
+echo "   identity=${IDENTITY:-<placeholder>} publisher=${PUBLISHER:-<placeholder>} version=${CSPROJ_VERSION:-<manifest>}"
 
 echo "== 3/5 ferramentas (Microsoft.Windows.SDK.BuildTools)"
 TOOLS="$ROOT/.msix-tools"
