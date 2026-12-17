@@ -189,9 +189,9 @@ public sealed class DictationController : IAsyncDisposable
 
         var provider = CreateProvider();
         _provider = provider;
-        _providerReady = false;
         lock (_preBufferLock)
         {
+            _providerReady = false;
             _preBuffer.Clear();
         }
         provider.UtteranceStarted += OnUtteranceStarted;
@@ -241,7 +241,7 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
-        _providerReady = true;
+        // DrainPreBuffer marca _providerReady e libera o pré-buffer sob o mesmo lock (ver OnPcm16).
         DrainPreBuffer();
         SetState(DictationState.Active);
         _transitioning = false;
@@ -255,9 +255,9 @@ public sealed class DictationController : IAsyncDisposable
         }
 
         _transitioning = true;
-        _providerReady = false;
         lock (_preBufferLock)
         {
+            _providerReady = false;
             _preBuffer.Clear();
         }
 
@@ -328,6 +328,11 @@ public sealed class DictationController : IAsyncDisposable
             }
 
             _mic.Stop();
+            lock (_preBufferLock)
+            {
+                _providerReady = false;
+                _preBuffer.Clear();
+            }
 
             var provider = _provider;
             if (provider is not null)
@@ -526,9 +531,12 @@ public sealed class DictationController : IAsyncDisposable
             return;
         }
 
-        if (!_providerReady)
+        // Único lock cobre "guarda no pré-buffer ou envia ao provider". Sem isso a thread do
+        // microfone chamava PushAsync (Silero VAD nativo, não thread-safe) no mesmo instante em
+        // que a UI esvaziava o pré-buffer — origem do crash 0xC0000005 em AcceptWaveform.
+        lock (_preBufferLock)
         {
-            lock (_preBufferLock)
+            if (!_providerReady)
             {
                 var total = _preBuffer.Sum(f => f.Length);
                 if (total + frame.Length <= PreBufferMaxBytes)
@@ -541,34 +549,37 @@ public sealed class DictationController : IAsyncDisposable
                     Diagnostics.Log.Info(
                         "Pré-buffer cheio (10 s): o restante do áudio enquanto o modelo carrega é descartado.");
                 }
+
+                return;
             }
 
-            return;
+            _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
         }
-
-        _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
     }
 
     /// <summary>Libera o áudio acumulado antes de o provider ficar pronto, na ordem original.</summary>
     private void DrainPreBuffer()
     {
-        List<byte[]> pendentes;
-        lock (_preBufferLock)
-        {
-            pendentes = new List<byte[]>(_preBuffer);
-            _preBuffer.Clear();
-            _preBufferOverflowLogged = false;
-        }
-
         var provider = _provider;
         if (provider is null)
         {
             return;
         }
 
-        foreach (var frame in pendentes)
+        var pendentes = new List<byte[]>();
+        lock (_preBufferLock)
         {
-            _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
+            pendentes = new List<byte[]>(_preBuffer);
+            _preBuffer.Clear();
+            _preBufferOverflowLogged = false;
+            _providerReady = true;
+
+            // Empurra os quadros retidos AINDA sob o lock: nenhum quadro novo chega ao provider
+            // antes destes e não existem dois PushAsync simultâneos.
+            foreach (var frame in pendentes)
+            {
+                _ = provider.PushAsync(frame, _sessionCts?.Token ?? CancellationToken.None);
+            }
         }
 
         if (pendentes.Count > 0)

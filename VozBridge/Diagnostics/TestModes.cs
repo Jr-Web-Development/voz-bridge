@@ -51,6 +51,7 @@ public static class TestModes
             "--test-suggestions" => RunTestSuggestions(args, lines),
             "--test-clipboard-restore" => RunTestClipboardRestore(lines),
             "--test-split" => RunTestSplit(lines),
+            "--test-vad-race" => RunTestVadRace(lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -891,6 +892,55 @@ public static class TestModes
     /// Prova que fala contínua longa é cortada em segmentos ≤ 8 s nos pontos de silêncio, para o
     /// decode não virar um bloco de vários segundos e travar a frase seguinte na fila.
     /// </summary>
+    /// <summary>
+    /// Reproduz o crash 0xC0000005 em AcceptWaveform: quadros empurrados por DUAS threads ao mesmo
+    /// tempo no mesmo provider (thread de áudio + drain do pré-buffer na UI).
+    /// </summary>
+    private static int RunTestVadRace(List<string> lines)
+    {
+        var settings = new SettingsStore().Load();
+        var config = settings.ProviderOrDefault("parakeet");
+        if (ProviderPresets.TransportOf("parakeet") != SttTransport.SherpaLocal)
+        {
+            Line(lines, "SKIP: provider parakeet indisponível");
+            return Skip;
+        }
+
+        return RunBlocking(async () =>
+        {
+            var provider = new SherpaLocalProvider(config, settings.EndpointingMs, settings.SpeechThreshold,
+                true, settings.VadThreshold);
+            await using var _ = provider;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(180));
+            await provider.StartAsync(timeout.Token);
+
+            var frame = new byte[3200]; // 100 ms de silêncio
+            var erros = 0;
+            var tarefas = Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+            {
+                for (var i = 0; i < 80; i++)
+                {
+                    try
+                    {
+                        provider.PushAsync(frame, timeout.Token).GetAwaiter().GetResult();
+                    }
+                    catch
+                    {
+                        Interlocked.Increment(ref erros);
+                    }
+                }
+            })).ToArray();
+            await Task.WhenAll(tarefas);
+
+            Line(lines, $"  quadros concorrentes: 160 (2 x 80) | erros: {erros}");
+            var ok = erros == 0;
+            Line(lines, ok
+                ? "PASS: VAD alimentado concorrentemente sem falha"
+                : "FAIL: PushAsync concorrente lançou exceção");
+            return ok ? 0 : 1;
+        }, lines);
+    }
+
     private static int RunTestSplit(List<string> lines)
     {
         const int taxa = 16000;

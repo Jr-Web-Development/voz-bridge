@@ -54,6 +54,13 @@ public sealed class SherpaLocalProvider : ISttProvider
     private VoiceActivityDetector? _vad;
     private bool _vadFalando;
 
+    /// <summary>
+    /// O Silero VAD nativo não é thread-safe. PushAsync pode chegar da thread do microfone e do
+    /// drain do pré-buffer (UI) ao mesmo tempo; este lock serializa VAD e segmentação.
+    /// </summary>
+    private readonly object _feedLock = new();
+    private bool _stopped;
+
     private readonly Channel<(float[] Samples, DateTimeOffset SpeechEndedAt, int AudioMs)> _utterances =
         Channel.CreateBounded<(float[], DateTimeOffset, int)>(
         new BoundedChannelOptions(8)
@@ -286,16 +293,29 @@ public sealed class SherpaLocalProvider : ISttProvider
             return ValueTask.CompletedTask;
         }
 
+        lock (_feedLock)
+        {
+            if (!_stopped)
+            {
+                PushLocked(pcm16);
+            }
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private void PushLocked(ReadOnlyMemory<byte> pcm16)
+    {
         var samples = MemoryMarshal.Cast<byte, short>(pcm16.Span);
         if (samples.IsEmpty)
         {
-            return ValueTask.CompletedTask;
+            return;
         }
 
         if (_vad is not null)
         {
             FeedVad(samples);
-            return ValueTask.CompletedTask;
+            return;
         }
 
         long sum = 0;
@@ -314,7 +334,7 @@ public sealed class SherpaLocalProvider : ISttProvider
             if (!voiced)
             {
                 AddPreroll(frameBytes, durationMs);
-                return ValueTask.CompletedTask;
+                return;
             }
 
             foreach (var prerollFrame in _preroll)
@@ -349,7 +369,7 @@ public sealed class SherpaLocalProvider : ISttProvider
             FlushUtterance();
         }
 
-        return ValueTask.CompletedTask;
+        return;
     }
 
     /// <summary>Enfileira um segmento de fala já cortado (VAD) ou uma utterance fechada por RMS.</summary>
@@ -581,29 +601,34 @@ public sealed class SherpaLocalProvider : ISttProvider
 
     public async Task StopAsync(CancellationToken ct)
     {
-        if (_vad is not null)
+        lock (_feedLock)
         {
-            try
+            _stopped = true;
+
+            if (_vad is not null)
             {
-                _vad.Flush();
-                while (!_vad.IsEmpty())
+                try
                 {
-                    var segment = _vad.Front();
-                    _vad.Pop();
-                    var segSamples = WithPreroll(segment);
-                    if (segSamples.Length * 1000 / MicrophoneCapture.SampleRate >= MinSpeechMs)
+                    _vad.Flush();
+                    while (!_vad.IsEmpty())
                     {
-                        EnqueueUtterance(segSamples, _lastVoicedAt ?? DateTimeOffset.Now);
+                        var segment = _vad.Front();
+                        _vad.Pop();
+                        var segSamples = WithPreroll(segment);
+                        if (segSamples.Length * 1000 / MicrophoneCapture.SampleRate >= MinSpeechMs)
+                        {
+                            EnqueueUtterance(segSamples, _lastVoicedAt ?? DateTimeOffset.Now);
+                        }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                Diagnostics.Log.Error("Falha ao descarregar o Silero VAD", ex);
-            }
+                catch (Exception ex)
+                {
+                    Diagnostics.Log.Error("Falha ao descarregar o Silero VAD", ex);
+                }
 
-            _vad.Dispose();
-            _vad = null;
+                _vad.Dispose();
+                _vad = null;
+            }
         }
 
         _utterances.Writer.TryComplete();
