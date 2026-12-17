@@ -477,7 +477,6 @@ public sealed class DictationController : IAsyncDisposable
         {
             // Antes isso só aparecia em balão: sem linha no log não dava para provar o flush.
             Diagnostics.Log.Info($"Fila escoada: {pasted} texto(s) colado(s) em '{NativeMethods.WindowTitle(hwnd)}' (restam {_queue.Count}).");
-            Notify?.Invoke($"{pasted} texto(s) colado(s).");
         }
         else
         {
