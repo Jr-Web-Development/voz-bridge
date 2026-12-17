@@ -52,6 +52,7 @@ public static class TestModes
             "--test-clipboard-restore" => RunTestClipboardRestore(lines),
             "--test-split" => RunTestSplit(lines),
             "--test-vad-race" => RunTestVadRace(lines),
+            "--capture-monitor" => RunCaptureMonitor(args, lines),
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -437,6 +438,43 @@ public static class TestModes
         catch (Exception ex)
         {
             Line(lines, $"FAIL: {ex.Message}");
+            return Fail;
+        }
+    }
+
+    /// <summary>Captura a janela do monitor (DEV) para prova visual.</summary>
+    private static int RunCaptureMonitor(string[] args, List<string> lines)
+    {
+        var outDir = ReadOption(args, "--out") ?? Path.Combine(Path.GetTempPath(), "vb-monitor");
+        outDir = Path.GetFullPath(outDir);
+        Directory.CreateDirectory(outDir);
+
+        System.Windows.Forms.Application.EnableVisualStyles();
+        System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
+
+        try
+        {
+            var settings = new SettingsStore().Load();
+            var dispatcher = new App.UiDispatcher();
+            var inserter = new TextInserter(dispatcher);
+            var queue = new PendingQueue(inserter);
+            var controller = new App.DictationController(dispatcher, settings, inserter, queue);
+            using var form = new VozBridge.Ui.DevMonitorForm(controller);
+            form.StartPosition = System.Windows.Forms.FormStartPosition.Manual;
+            form.Location = new Point(-4000, -4000);
+            form.Show();
+            System.Windows.Forms.Application.DoEvents();
+            form.Atualizar();
+            System.Windows.Forms.Application.DoEvents();
+            var path = Path.Combine(outDir, "monitor-dev.png");
+            SaveBitmap(form, path);
+            form.Close();
+            Line(lines, $"  monitor-dev.png ({form.Width}x{form.Height})");
+            return Pass;
+        }
+        catch (Exception ex)
+        {
+            Line(lines, "FAIL: " + ex.Message);
             return Fail;
         }
     }

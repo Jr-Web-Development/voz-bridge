@@ -404,6 +404,11 @@ um pull request pequeno e focado. O que mais ajuda hoje:
 - **Correções e termos em português** que melhoram o dia a dia (`Correções`/`Vocabulário` na UI).
 - **Testes de runtime**: relatos de latência/precisão com modelo + máquina + áudio.
 
+Para monitorar recursos em tempo real, compile com `bash scripts/build.sh --dev`: aparece o item
+**Monitor (dev)…** no menu da bandeja (RAM atual/pico/privada, heap e alocação gerenciada, GC, %CPU,
+threads, handles e estado do ditado). Essa janela depende do símbolo `DEVTOOLS` e **não existe** na
+build publicada na Store (`scripts/msix.sh` não passa o flag).
+
 Antes do PR: `bash scripts/build.sh` precisa terminar sem erro e os modos de teste
 (`--test-connection`, `--test-mic`, `--test-no-audio`) devem continuar passando. O projeto é
 Windows/WSL-only (WinForms + P/Invoke), licenciado em MIT.

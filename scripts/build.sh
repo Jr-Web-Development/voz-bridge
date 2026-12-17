@@ -20,6 +20,14 @@ fi
 
 echo "dotnet $(dotnet --version)"
 
+# --dev compila com DEVTOOLS (menu "Monitor (dev)…" com memória/CPU em tempo real).
+# A build normal (e a do pacote da Store) não recebe o flag e não expõe a janela.
+DEV_PROP=()
+if [ "${1:-}" = "--dev" ]; then
+  DEV_PROP=(-p:DevTools=true)
+  echo "modo desenvolvimento: DEVTOOLS ativo"
+fi
+
 rm -rf dist dist-single
 
 echo "== publish: pasta (dist/) =="
@@ -27,6 +35,7 @@ dotnet publish VozBridge/VozBridge.csproj \
   -c Release \
   -r win-x64 \
   --self-contained true \
+  "${DEV_PROP[@]}" \
   -o dist
 
 # Nativas Linux/macOS não servem para o destino Windows.
@@ -49,6 +58,7 @@ dotnet publish VozBridge/VozBridge.csproj \
   -c Release \
   -r win-x64 \
   --self-contained true \
+  "${DEV_PROP[@]}" \
   -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true \
   -o dist-single

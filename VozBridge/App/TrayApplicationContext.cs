@@ -184,6 +184,12 @@ public sealed class TrayApplicationContext : ApplicationContext
         statsItem.Click += (_, _) => ShowResourceUsage();
         _menu.Items.Add(statsItem);
 
+#if DEVTOOLS
+        var monitorItem = new ToolStripMenuItem("Monitor (dev)…");
+        monitorItem.Click += (_, _) => ShowDevMonitor();
+        _menu.Items.Add(monitorItem);
+#endif
+
         var unloadItem = new ToolStripMenuItem("Liberar modelo da memória");
         unloadItem.Click += (_, _) => ReleaseModels();
         _menu.Items.Add(unloadItem);
@@ -410,6 +416,14 @@ public sealed class TrayApplicationContext : ApplicationContext
         var hint = observed < 100 ? " (silêncio — fale algo)" : "";
         ShowBalloon($"Microfone OK: {count} frames, pico {observed}{hint}.");
     }
+
+#if DEVTOOLS
+    private void ShowDevMonitor()
+    {
+        using var form = new Ui.DevMonitorForm(_controller);
+        form.ShowDialog();
+    }
+#endif
 
     private void ShowResourceUsage()
     {
