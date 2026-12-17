@@ -52,7 +52,9 @@ public static class TestModes
             "--test-clipboard-restore" => RunTestClipboardRestore(lines),
             "--test-split" => RunTestSplit(lines),
             "--test-vad-race" => RunTestVadRace(lines),
+#if DEVTOOLS
             "--capture-monitor" => RunCaptureMonitor(args, lines),
+#endif
             "--test-pending" => RunTestPending(lines),
             _ => UnknownMode(mode, lines),
         };
@@ -442,6 +444,7 @@ public static class TestModes
         }
     }
 
+#if DEVTOOLS
     /// <summary>Captura a janela do monitor (DEV) para prova visual.</summary>
     private static int RunCaptureMonitor(string[] args, List<string> lines)
     {
@@ -478,6 +481,7 @@ public static class TestModes
             return Fail;
         }
     }
+#endif
 
     private static int RunCaptureUi(string[] args, List<string> lines)
     {

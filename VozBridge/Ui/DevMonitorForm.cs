@@ -1,11 +1,12 @@
+#if DEVTOOLS
 using System.Diagnostics;
 using VozBridge.App;
 
 namespace VozBridge.Ui;
 
 /// <summary>
-/// Monitor de recursos em tempo real. Só é compilado com DEVTOOLS (-p:DevTools=true); a build
-/// publicada na Store não contém o item de menu nem este formulário.
+/// Monitor de recursos em tempo real. Compilado SOMENTE com DEVTOOLS (-p:DevTools=true): tanto esta
+/// classe quanto o item de menu da bandeja ficam de fora da build publicada na Store.
 /// </summary>
 internal sealed class DevMonitorForm : Form
 {
@@ -122,3 +123,5 @@ internal sealed class DevMonitorForm : Form
         }
     }
 }
+
+#endif
