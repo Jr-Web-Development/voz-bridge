@@ -185,9 +185,12 @@ public sealed class SherpaLocalProvider : ISttProvider
                 sw.Stop();
 
                 // Aquecimento: a primeira inferência paga inicialização preguiçosa do ORT.
+                // Precisa do DecodeLock: o mesmo recognizer é compartilhado e um F9 no meio da
+                // pré-carga inicia o worker de decode — usar os dois ao mesmo tempo corrompe o nativo.
                 var warm = System.Diagnostics.Stopwatch.StartNew();
-                using (var stream = recognizer.CreateStream())
+                lock (SherpaRecognizerCache.DecodeLock)
                 {
+                    using var stream = recognizer.CreateStream();
                     stream.AcceptWaveform(
                         Audio.MicrophoneCapture.SampleRate,
                         new float[Audio.MicrophoneCapture.SampleRate]); // 1 s de silêncio
@@ -207,7 +210,7 @@ public sealed class SherpaLocalProvider : ISttProvider
         });
     }
 
-    public Task StartAsync(CancellationToken ct)
+    public async Task StartAsync(CancellationToken ct)
     {
         var path = ResolvedModelPath(_config);
         if (!ValidateModel(path, out var error))
@@ -229,6 +232,16 @@ public sealed class SherpaLocalProvider : ISttProvider
             if (preload is { IsCompleted: false })
             {
                 Diagnostics.Log.Info("Aguardando a pré-carga do Parakeet (primeiro F9 após abrir o app)…");
+                // Espera de fato o carregamento E o aquecimento terminarem: só depois o worker
+                // pode decodificar (o reconhecedor é compartilhado com a pré-carga).
+                try
+                {
+                    await preload.WaitAsync(TimeSpan.FromSeconds(40), ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Diagnostics.Log.Info($"Pré-carga não concluída antes do ditado ({ex.GetType().Name}); seguindo.");
+                }
             }
 
             // Cache: cada F9 cria um provider novo, e recarregar 640 MB custaria ~8 s por ditado.
@@ -283,7 +296,6 @@ public sealed class SherpaLocalProvider : ISttProvider
 
         _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _worker = Task.Run(() => WorkerLoopAsync(_recognizer, _cts.Token), CancellationToken.None);
-        return Task.CompletedTask;
     }
 
     public ValueTask PushAsync(ReadOnlyMemory<byte> pcm16, CancellationToken ct)

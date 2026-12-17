@@ -55,11 +55,15 @@ internal static class SherpaRecognizerCache
     /// <summary>Libera as nativas (encerramento do app ou troca de modelo).</summary>
     public static void Unload()
     {
-        lock (Gate)
+        // DecodeLock primeiro: não descartar o reconhecido nativo enquanto um decode roda.
+        lock (DecodeGate)
         {
-            _recognizer?.Dispose();
-            _recognizer = null;
-            _key = null;
+            lock (Gate)
+            {
+                _recognizer?.Dispose();
+                _recognizer = null;
+                _key = null;
+            }
         }
     }
 }
